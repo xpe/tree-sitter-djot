@@ -186,9 +186,7 @@ export default grammar({
       ),
     _table_row: ($) =>
       seq(
-        optional(
-          repeat1(alias($._table_continues, $.block_quote_marker)),
-        ),
+        optional(repeat1(alias($._table_continues, $.block_quote_marker))),
         choice($.table_header, $.table_separator, $.table_row),
       ),
     table_header: ($) =>
