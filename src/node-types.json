@@ -84,6 +84,11 @@
     "fields": {}
   },
   {
+    "type": "class",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "class_name",
     "named": true,
     "fields": {}
