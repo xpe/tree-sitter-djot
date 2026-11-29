@@ -221,7 +221,7 @@ export default grammar({
       seq(
         field("marker", alias($._table_caption_begin, $.marker)),
         field("content", alias(repeat1($._inline_line), $.content)),
-        choice($._table_caption_end, "\0"),
+        $._table_caption_end,
       ),
 
     footnote: ($) =>

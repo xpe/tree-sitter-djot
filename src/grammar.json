@@ -936,17 +936,8 @@
           }
         },
         {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_table_caption_end"
-            },
-            {
-              "type": "STRING",
-              "value": "\u0000"
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "_table_caption_end"
         }
       ]
     },
