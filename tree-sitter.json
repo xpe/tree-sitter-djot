@@ -14,8 +14,13 @@
     "version": "2.1.0",
     "license": "MIT",
     "description": "Djot grammar for tree-sitter",
+    "authors": [
+      {
+        "name": "Jonas Hietala"
+      }
+    ],
     "links": {
-      "repository": "https://github.com/treeman/tree-sitter-djot"
+      "repository": "https://codeberg.org/treeman/tree-sitter-djot"
     }
   },
   "bindings": {

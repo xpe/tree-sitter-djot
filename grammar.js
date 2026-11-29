@@ -1,6 +1,6 @@
 const ELEMENT_PRECEDENCE = 100;
 
-module.exports = grammar({
+export default grammar({
   name: "djot",
 
   extras: (_) => ["\r"],
