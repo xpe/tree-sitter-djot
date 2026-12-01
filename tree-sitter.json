@@ -15,7 +15,7 @@
     "license": "MIT",
     "description": "Djot grammar for tree-sitter",
     "links": {
-      "repository": "https://github.com/treeman/tree-sitter-djot"
+      "repository": "https://codeberg.org/treeman/tree-sitter-djot"
     }
   },
   "bindings": {

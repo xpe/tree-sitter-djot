@@ -1,4 +1,4 @@
-module github.com/tree-sitter/tree-sitter-djot
+module codeberg.org/treeman/tree-sitter-djot
 
 go 1.22
 
