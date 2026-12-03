@@ -22,7 +22,7 @@ version = "2.1.0"
 Homepage = "https://codeberg.org/treeman/tree-sitter-djot"
 
 [project.optional-dependencies]
-core = [ "tree-sitter~=0.24" ]
+core = [ "tree-sitter~=0.25" ]
 
 [tool.cibuildwheel]
 build = "cp310-*"
