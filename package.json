@@ -1,6 +1,6 @@
 {
   "name": "tree-sitter-djot",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "Djot grammar for tree-sitter",
   "type": "module",
   "repository": {

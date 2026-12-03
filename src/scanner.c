@@ -3,9 +3,9 @@
 #include "tree_sitter/parser.h"
 #include <stdio.h>
 
-// #define DEBUG
+// #define DJOT_SCANNER_DEBUG
 
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
 #include <assert.h>
 #endif
 
@@ -289,7 +289,7 @@ static uint8_t encode_pending_opener(char marker) {
 static TokenType scan_list_marker_token(Scanner *s, TSLexer *lexer);
 static TokenType scan_unordered_list_marker_token(Scanner *s, TSLexer *lexer);
 
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
 static char *block_type_s(BlockType t);
 static char *token_type_s(TokenType t);
 static void dump(Scanner *s, TSLexer *lexer);
@@ -373,7 +373,7 @@ static BlockType list_marker_to_block(TokenType type) {
   case LIST_MARKER_UPPER_ROMAN_PARENS:
     return LIST_UPPER_ROMAN_PARENS;
   default:
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
     assert(false);
 #endif
     return LIST_DASH;
@@ -560,7 +560,7 @@ static uint8_t count_blocks(Scanner *s, BlockType type) {
 // This call will only emit a single BLOCK_CLOSE token,
 // the other are emitted in `handle_blocks_to_close`.
 static void close_blocks(Scanner *s, TSLexer *lexer, size_t count) {
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
   assert(s->open_blocks.size > 0);
 #endif
   if (s->open_blocks.size > 0) {
@@ -1535,7 +1535,7 @@ static bool parse_list_marker_or_thematic_break(
     return false;
   }
 
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
   assert(lexer->lookahead == marker);
 #endif
   advance(s, lexer);
@@ -1942,7 +1942,7 @@ static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
   if (!valid_symbols[LIST_MARKER_DEFINITION] && !can_be_div) {
     return false;
   }
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
   assert(lexer->lookahead == ':');
 #endif
   advance(s, lexer);
@@ -3474,7 +3474,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
                                             const bool *valid_symbols) {
   Scanner *s = (Scanner *)payload;
 
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
   printf("SCAN\n");
   dump(s, lexer);
   dump_some_valid_symbols(valid_symbols);
@@ -3503,7 +3503,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     s->block_quote_level = 0;
   }
 
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
   printf("Setup whitespace\n");
   printf("  block_quote_level: %u\n", s->block_quote_level);
   printf("  indent: %u\n", s->indent);
@@ -3521,7 +3521,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   }
   // The above shouldn't allow us to continue past this point,
   // but it may happen if we've encountered a bug somewhere.
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
   assert(s->blocks_to_close == 0);
 #else
   if (s->blocks_to_close > 0) {
@@ -3797,7 +3797,8 @@ unsigned tree_sitter_djot_external_scanner_serialize(void *payload,
   return size;
 }
 
-void tree_sitter_djot_external_scanner_deserialize(void *payload, char *buffer,
+void tree_sitter_djot_external_scanner_deserialize(void *payload,
+                                                   const char *buffer,
                                                    unsigned length) {
   Scanner *s = (Scanner *)payload;
   reset(s);
@@ -3822,7 +3823,7 @@ void tree_sitter_djot_external_scanner_deserialize(void *payload, char *buffer,
   }
 }
 
-#ifdef DEBUG
+#ifdef DJOT_SCANNER_DEBUG
 
 static char *token_type_s(TokenType t) {
   switch (t) {
