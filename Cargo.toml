@@ -4,7 +4,7 @@ description = "Djot grammar for the tree-sitter parsing library"
 version = "2.1.0"
 keywords = ["incremental", "parsing", "tree-sitter", "Djot"]
 categories = ["parsing", "text-editors"]
-repository = "https://github.com/treeman/tree-sitter-djot"
+repository = "https://codeberg.org/treeman/tree-sitter-djot"
 edition = "2018"
 license = "MIT"
 
