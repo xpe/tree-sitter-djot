@@ -84,6 +84,11 @@
     "fields": {}
   },
   {
+    "type": "class",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "class_name",
     "named": true,
     "fields": {}
@@ -2804,10 +2809,6 @@
         ]
       }
     }
-  },
-  {
-    "type": "\u0000",
-    "named": false
   },
   {
     "type": " ",

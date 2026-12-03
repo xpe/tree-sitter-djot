@@ -1,6 +1,6 @@
 const ELEMENT_PRECEDENCE = 100;
 
-module.exports = grammar({
+export default grammar({
   name: "djot",
 
   extras: (_) => ["\r"],
@@ -186,9 +186,7 @@ module.exports = grammar({
       ),
     _table_row: ($) =>
       seq(
-        optional(
-          repeat1(alias($._table_continues, $.block_quote_marker)),
-        ),
+        optional(repeat1(alias($._table_continues, $.block_quote_marker))),
         choice($.table_header, $.table_separator, $.table_row),
       ),
     table_header: ($) =>
@@ -223,7 +221,7 @@ module.exports = grammar({
       seq(
         field("marker", alias($._table_caption_begin, $.marker)),
         field("content", alias(repeat1($._inline_line), $.content)),
-        choice($._table_caption_end, "\0"),
+        $._table_caption_end,
       ),
 
     footnote: ($) =>
