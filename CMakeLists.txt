@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.13)
 
 project(tree-sitter-djot
-        VERSION "2.1.0"
+        VERSION "3.0.0"
         DESCRIPTION "Djot grammar for tree-sitter"
         HOMEPAGE_URL "https://codeberg.org/treeman/tree-sitter-djot"
         LANGUAGES C)

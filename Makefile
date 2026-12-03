@@ -1,6 +1,6 @@
 LANGUAGE_NAME := tree-sitter-djot
 HOMEPAGE_URL := https://codeberg.org/treeman/tree-sitter-djot
-VERSION := 2.1.0
+VERSION := 3.0.0
 DESCRIPTION := Djot grammar for tree-sitter
 
 # repository

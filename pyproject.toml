@@ -16,7 +16,7 @@ license.text = "MIT"
 name = "tree-sitter-djot"
 readme = "README.md"
 requires-python = ">=3.10"
-version = "2.1.0"
+version = "3.0.0"
 
 [project.urls]
 Homepage = "https://codeberg.org/treeman/tree-sitter-djot"
