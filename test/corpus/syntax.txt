@@ -4841,6 +4841,39 @@ Higlight TODO NOTE and FIXME
     (fixme)))
 
 ===============================================================================
+Paragraph: todo note fixme not inside words
+===============================================================================
+INFORMATION TODOS NOTED XINFO INFO1 WIPE FIXMEs XXXX ÅTODO TODOÅ
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph))
+
+===============================================================================
+Paragraph: todo note fixme next to punctuation
+===============================================================================
+TODO: (NOTE) FIXME, XXX. _INFO_ [WIP](url)
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (todo)
+    (note)
+    (fixme)
+    (note)
+    (emphasis
+      (emphasis_begin)
+      (content
+        (note))
+      (emphasis_end))
+    (inline_link
+      (link_text
+        (todo))
+      (inline_link_destination))))
+
+===============================================================================
 Smart punctuation
 ===============================================================================
 

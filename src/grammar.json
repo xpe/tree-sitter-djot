@@ -3843,9 +3843,22 @@
     "_text": {
       "type": "REPEAT1",
       "content": {
-        "type": "PATTERN",
-        "value": "\\S"
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_word"
+          },
+          {
+            "type": "PATTERN",
+            "value": "\\S"
+          }
+        ]
       }
+    },
+    "_word": {
+      "type": "PATTERN",
+      "value": "[\\p{L}\\p{M}\\p{N}]+"
     }
   },
   "extras": [

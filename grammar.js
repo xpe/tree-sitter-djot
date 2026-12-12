@@ -841,7 +841,14 @@ export default grammar({
       seq("{", choice($._curly_bracket_span_mark_begin, $._in_fallback)),
 
     // It's a bit faster with repeat1 here.
-    _text: (_) => repeat1(/\S/),
+    _text: ($) => repeat1(choice($._word, /\S/)),
+
+    // A run of letters and digits is one token, so that a todo highlight
+    // such as `INFO` isn't matched inside a longer word such as `INFORMATION`:
+    // the lexer prefers the longer match there, and prefers the string `INFO`
+    // to this regex when both match the whole word.
+    // `_` isn't included as it may open or close emphasis inside a word.
+    _word: (_) => /[\p{L}\p{M}\p{N}]+/,
   },
 
   externals: ($) => [
