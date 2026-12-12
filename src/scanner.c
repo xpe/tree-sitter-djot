@@ -2212,9 +2212,10 @@ static bool scan_separator_row(Scanner *s, TSLexer *lexer) {
     return false;
   }
 
-  // Nothing but whitespace and then a newline may follow a table row.
+  // Nothing but whitespace and then a newline, or the end of the file, may
+  // follow a table row.
   consume_whitespace(s, lexer);
-  return lexer->lookahead == '\n';
+  return lexer->lookahead == '\n' || lexer->eof(lexer);
 }
 
 static bool scan_table_row(Scanner *s, TSLexer *lexer, TokenType *row_type) {
@@ -2241,8 +2242,15 @@ static bool scan_table_row(Scanner *s, TSLexer *lexer, TokenType *row_type) {
     return false;
   }
 
-  // Nothing but whitespace and then a newline may follow a table row.
+  // Nothing but whitespace and then a newline, or the end of the file, may
+  // follow a table row.
   consume_whitespace(s, lexer);
+  if (lexer->eof(lexer)) {
+    // The last row of a file that doesn't end with a newline. No row follows
+    // it, so it can't be a header.
+    *row_type = all_separators ? TABLE_SEPARATOR_BEGIN : TABLE_ROW_BEGIN;
+    return true;
+  }
   if (lexer->lookahead != '\n') {
     return false;
   }
@@ -2293,8 +2301,10 @@ static bool parse_table_begin(Scanner *s, TSLexer *lexer,
   return true;
 }
 
+// Ends a table row at its newline, or at the end of a file that doesn't end
+// with a newline, where the token is zero-width.
 static bool parse_table_end_newline(Scanner *s, TSLexer *lexer) {
-  if (lexer->lookahead != '\n') {
+  if (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
     return false;
   }
   Block *top = peek_block(s);
@@ -2303,7 +2313,9 @@ static bool parse_table_end_newline(Scanner *s, TSLexer *lexer) {
   }
 
   remove_block(s);
-  advance(s, lexer);
+  if (lexer->lookahead == '\n') {
+    advance(s, lexer);
+  }
   lexer->result_symbol = TABLE_ROW_END_NEWLINE;
   lexer->mark_end(lexer);
   return true;
@@ -3540,6 +3552,11 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   }
 
   if (is_newline && parse_newline(s, lexer, valid_symbols)) {
+    return true;
+  }
+  // The last table row of a file that doesn't end with a newline.
+  if (valid_symbols[TABLE_ROW_END_NEWLINE] && lexer->eof(lexer) &&
+      parse_table_end_newline(s, lexer)) {
     return true;
   }
 
