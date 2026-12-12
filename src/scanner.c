@@ -3481,6 +3481,51 @@ static bool parse_span(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
   return false;
 }
 
+// A block quote is a sequence of lines that each begin with `>`, so a blank
+// line without a marker ends every open block quote:
+//
+//    > a
+//
+//    > b
+//
+// is two block quotes.
+//
+// This closes the innermost open block while a block quote is still open,
+// without consuming the blank line. It's called again for the next block
+// until the outermost block quote has been closed, and first then is the blank
+// line consumed, so a `>` on the next line begins a new block quote.
+static bool parse_block_quote_end_at_blankline(Scanner *s, TSLexer *lexer,
+                                               const bool *valid_symbols) {
+  // The paragraph should end before the blank line, not include it.
+  if (valid_symbols[CLOSE_PARAGRAPH]) {
+    lexer->result_symbol = CLOSE_PARAGRAPH;
+    return true;
+  }
+
+  Block *top = peek_block(s);
+  if (is_list(top->type)) {
+    // A list inside the block quote needs to end its list item
+    // before the list itself can be closed.
+    if (valid_symbols[INDENTED_CONTENT_SPACER]) {
+      lexer->result_symbol = INDENTED_CONTENT_SPACER;
+      return true;
+    }
+    if (valid_symbols[LIST_ITEM_END]) {
+      lexer->result_symbol = LIST_ITEM_END;
+      s->blocks_to_close = 1;
+      return true;
+    }
+    return false;
+  }
+
+  if (valid_symbols[BLOCK_CLOSE]) {
+    lexer->result_symbol = BLOCK_CLOSE;
+    remove_block(s);
+    return true;
+  }
+  return false;
+}
+
 bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
                                             const bool *valid_symbols) {
   Scanner *s = (Scanner *)payload;
@@ -3549,12 +3594,23 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // One day we should clean it up but for now just be aware that
   // it's not possible to simply reorder these however we want.
 
+  // A blank line ends open block quotes, see
+  // `parse_block_quote_end_at_blankline`.
+  bool blankline_ends_block_quote = is_blankline && s->open_inline.size == 0 &&
+                                    find_block(s, BLOCK_QUOTE) != NULL;
+  if (blankline_ends_block_quote &&
+      parse_block_quote_end_at_blankline(s, lexer, valid_symbols)) {
+    return true;
+  }
+
   if (valid_symbols[BLOCK_CLOSE] &&
       close_list_nested_block_if_needed(s, lexer, !is_newline)) {
     return true;
   }
 
-  if (is_newline && parse_newline(s, lexer, valid_symbols, is_blankline)) {
+  // The blank line shouldn't be consumed inside a block quote that it ends.
+  if (is_newline && !blankline_ends_block_quote &&
+      parse_newline(s, lexer, valid_symbols, is_blankline)) {
     return true;
   }
   // The last table row of a file that doesn't end with a newline.
