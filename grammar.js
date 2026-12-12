@@ -32,7 +32,7 @@ export default grammar({
         $._newline,
         field("content", $.frontmatter_content),
         $.frontmatter_marker,
-        $._newline,
+        $._eof_or_newline,
       ),
     frontmatter_content: ($) => repeat1($._line),
 
@@ -253,11 +253,11 @@ export default grammar({
     div: ($) =>
       seq(
         $._div_marker_begin,
-        $._newline,
+        $._eof_or_newline,
         field("content", alias(repeat($._block_with_heading), $.content)),
         optional($._block_quote_prefix),
         $._block_close,
-        optional(seq(alias($._div_end, $.div_marker_end), $._newline)),
+        optional(seq(alias($._div_end, $.div_marker_end), $._eof_or_newline)),
       ),
     _div_marker_begin: ($) =>
       seq(
@@ -272,11 +272,14 @@ export default grammar({
         alias($._code_block_begin, $.code_block_marker_begin),
         $._whitespace,
         optional(field("language", $.language)),
-        $._newline,
+        $._eof_or_newline,
         optional(field("code", $.code)),
         $._block_close,
         optional(
-          seq(alias($._code_block_end, $.code_block_marker_end), $._newline),
+          seq(
+            alias($._code_block_end, $.code_block_marker_end),
+            $._eof_or_newline,
+          ),
         ),
       ),
     raw_block: ($) =>
@@ -284,11 +287,14 @@ export default grammar({
         alias($._code_block_begin, $.raw_block_marker_begin),
         $._whitespace,
         field("info", $.raw_block_info),
-        $._newline,
+        $._eof_or_newline,
         field("content", optional(alias($.code, $.content))),
         $._block_close,
         optional(
-          seq(alias($._code_block_end, $.raw_block_marker_end), $._newline),
+          seq(
+            alias($._code_block_end, $.raw_block_marker_end),
+            $._eof_or_newline,
+          ),
         ),
       ),
     raw_block_info: ($) =>
@@ -300,10 +306,13 @@ export default grammar({
     language: (_) => /[^\n\t \{\}=]+/,
     code: ($) =>
       prec.left(repeat1(seq(optional($._block_quote_prefix), $._line))),
-    _line: ($) => seq(/[^\n]*/, $._newline),
+    _line: ($) => seq(/[^\n]*/, $._eof_or_newline),
 
     thematic_break: ($) =>
-      seq(choice($._thematic_break_dash, $._thematic_break_star), $._newline),
+      seq(
+        choice($._thematic_break_dash, $._thematic_break_star),
+        $._eof_or_newline,
+      ),
 
     block_quote: ($) =>
       seq(
@@ -334,7 +343,7 @@ export default grammar({
         field("begin_marker", alias($._verbatim_begin, $.math_marker_begin)),
         field("content", alias($._verbatim_content, $.content)),
         field("end_marker", alias($._verbatim_end, $.math_marker_end)),
-        $._newline,
+        $._eof_or_newline,
       ),
 
     link_reference_definition: ($) =>
@@ -346,7 +355,7 @@ export default grammar({
         "]",
         ":",
         optional(seq($._whitespace1, field("destination", $.link_destination))),
-        $._newline,
+        $._eof_or_newline,
       ),
     link_destination: (_) => /\S+/,
 

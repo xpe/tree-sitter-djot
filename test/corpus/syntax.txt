@@ -1783,6 +1783,171 @@ Inside
       (paragraph))))
 
 ===============================================================================
+Link reference definition: ends the file without a newline, in a section
+===============================================================================
+# H
+
+[x]: y
+-------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (link_reference_definition
+        (link_label)
+        (link_destination)))))
+
+===============================================================================
+Link reference definition: after a definition list, ends the file without a newline
+===============================================================================
+# Terms
+
+: term
+
+  A [word][a].
+
+[a]: /a
+[b]: /b
+-------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (list
+        (list_item
+          (list_marker_definition)
+          (term)
+          (definition
+            (paragraph
+              (full_reference_link
+                (link_text)
+                (link_label))))))
+      (link_reference_definition
+        (link_label)
+        (link_destination))
+      (link_reference_definition
+        (link_label)
+        (link_destination)))))
+
+===============================================================================
+Thematic break: ends the file without a newline
+===============================================================================
+***
+-------------------------------------------------------------------------------
+
+(document
+  (thematic_break))
+
+===============================================================================
+Code block: closing fence ends the file without a newline
+===============================================================================
+```
+x
+```
+-------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (code)
+    (code_block_marker_end)))
+
+===============================================================================
+Code block: unclosed, last line ends the file without a newline
+===============================================================================
+# H
+
+```
+x
+-------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (code_block
+        (code_block_marker_begin)
+        (code)))))
+
+===============================================================================
+Raw block: closing fence ends the file without a newline
+===============================================================================
+``` =html
+<b>
+```
+-------------------------------------------------------------------------------
+
+(document
+  (raw_block
+    (raw_block_marker_begin)
+    (raw_block_info
+      (language_marker)
+      (language))
+    (content)
+    (raw_block_marker_end)))
+
+===============================================================================
+Div: closing fence ends the file without a newline
+===============================================================================
+:::
+a
+:::
+-------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (paragraph))
+    (div_marker_end)))
+
+===============================================================================
+Div: opening fence ends the file without a newline
+===============================================================================
+# H
+
+::: note
+-------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (div
+        (div_marker_begin)
+        (class_name)))))
+
+===============================================================================
+Block math: ends the file without a newline
+===============================================================================
+# H
+
+$$`x`
+-------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (math
+        (math_marker)
+        (math_marker_begin)
+        (content)
+        (math_marker_end)))))
+
+===============================================================================
 Div: nested
 ===============================================================================
 :::
