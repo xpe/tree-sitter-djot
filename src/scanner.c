@@ -2628,15 +2628,14 @@ static bool parse_close_paragraph(Scanner *s, TSLexer *lexer) {
 // here to detect the end of a paragraph.
 //
 // We should have already advanced over `\n` before calling this function.
-static bool emit_newline_inline(Scanner *s, TSLexer *lexer,
-                                uint32_t newline_column) {
+static bool emit_newline_inline(Scanner *s, TSLexer *lexer, bool blankline) {
   // Need a proper `NEWLINE` to end a paragraph.
   if (lexer->eof(lexer)) {
     return false;
   }
 
-  // Is never valid as the first character of a line.
-  if (newline_column == 0) {
+  // Is never valid for a blank line, which may contain whitespace.
+  if (blankline) {
     return false;
   }
 
@@ -2674,8 +2673,10 @@ static bool emit_newline_inline(Scanner *s, TSLexer *lexer,
   return true;
 }
 
-static bool parse_newline(Scanner *s, TSLexer *lexer,
-                          const bool *valid_symbols) {
+// `blankline` should be true if the newline ends a line
+// with nothing but whitespace.
+static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
+                          bool blankline) {
   if (valid_symbols[TABLE_ROW_END_NEWLINE] &&
       parse_table_end_newline(s, lexer)) {
     return true;
@@ -2695,8 +2696,6 @@ static bool parse_newline(Scanner *s, TSLexer *lexer,
     return false;
   }
 
-  uint32_t newline_column = lexer->get_column(lexer);
-
   if (lexer->lookahead == '\n') {
     advance(s, lexer);
   }
@@ -2706,7 +2705,7 @@ static bool parse_newline(Scanner *s, TSLexer *lexer,
   // When they're no longer accepted, this marks the end of a paragraph
   // and a regular NEWLINE (or EOF_OR_NEWLINE) can be emitted.
   if (valid_symbols[NEWLINE_INLINE] &&
-      emit_newline_inline(s, lexer, newline_column)) {
+      emit_newline_inline(s, lexer, blankline)) {
     lexer->result_symbol = NEWLINE_INLINE;
     return true;
   }
@@ -3497,6 +3496,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // I found it easier to opt-in to consume tokens.
   lexer->mark_end(lexer);
   s->state &= ~STATE_CONSUMED_INDENT_AT_SCAN_START;
+  // Needs to be checked before a carriage return is skipped.
+  bool at_line_start = lexer->get_column(lexer) == 0;
   // Important to remember to skip all carriage returns.
   if (lexer->lookahead == '\r') {
     advance(s, lexer);
@@ -3510,6 +3511,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     }
   }
   bool is_newline = lexer->lookahead == '\n';
+  // Leading whitespace has been consumed above.
+  bool is_blankline = at_line_start && is_newline;
 
   if (is_newline) {
     s->block_quote_level = 0;
@@ -3551,7 +3554,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
-  if (is_newline && parse_newline(s, lexer, valid_symbols)) {
+  if (is_newline && parse_newline(s, lexer, valid_symbols, is_blankline)) {
     return true;
   }
   // The last table row of a file that doesn't end with a newline.
