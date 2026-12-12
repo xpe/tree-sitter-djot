@@ -4838,6 +4838,140 @@ i.e.
   (paragraph))
 
 ===============================================================================
+Paragraph: not interrupted by a list
+===============================================================================
+Guesses:
+- one
+- two
+
+Steps:
+1. one
+
+Tasks:
+- [ ] one
+
+Term
+: not a definition
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph))
+
+===============================================================================
+Paragraph: not interrupted by a list in a section
+===============================================================================
+# Heading
+
+Guesses:
+- one
+
+-------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (paragraph))))
+
+===============================================================================
+Paragraph: not interrupted by a list in a div
+===============================================================================
+:::
+Guesses:
+- one
+:::
+
+-------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (paragraph))
+    (div_marker_end)))
+
+===============================================================================
+Paragraph: not interrupted by a list in a block quote
+===============================================================================
+> Guesses:
+> - one
+
+-------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph
+        (block_quote_marker)))))
+
+===============================================================================
+Paragraph: a list without the block quote marker ends the quote
+===============================================================================
+> Guesses:
+- one
+
+-------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph)))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
+Paragraph: a list ends a lazy line of a list item
+===============================================================================
+- one
+lazy
+- two
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
+Paragraph: a list ends a footnote
+===============================================================================
+[^note]: Guesses:
+- one
+
+-------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph)))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
 Frontmatter: without language
 ===============================================================================
 ---

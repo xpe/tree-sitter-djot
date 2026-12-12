@@ -1434,10 +1434,43 @@ static bool scan_list_marker(Scanner *s, TSLexer *lexer) {
   return marker != IGNORED;
 }
 
+// May a list marker at the start of a line end the paragraph before it?
+//
+// In Djot a paragraph can't be interrupted by another block, so the line
+//
+//    Text
+//    - not a list
+//
+// continues the paragraph. A list marker only ends a paragraph when the line
+// also ends, or may end, a block that contains the paragraph:
+//
+// - Inside a list the marker starts the next item, closes the list,
+//   or starts a tight sublist (which is an extension to Djot).
+// - Inside a footnote a line that isn't indented ends the footnote.
+// - A line without the `>` of an open block quote ends the quote,
+//   as only a paragraph line may continue it lazily.
+static bool list_marker_ends_paragraph(Scanner *s, bool left_block_quote) {
+  return left_block_quote || find_list(s) != NULL ||
+         find_block(s, FOOTNOTE) != NULL;
+}
+
 // Can we scan a block closing marker?
 // For example, if we see a valid div marker.
 static bool scan_containing_block_closing_marker(Scanner *s, TSLexer *lexer) {
   return is_div_marker_next(s, lexer) || scan_list_marker(s, lexer);
+}
+
+// Can we scan a marker that ends a paragraph?
+//
+// `left_block_quote` should be true if there's an open block quote
+// and the line doesn't have any `>` marker.
+static bool scan_paragraph_closing_marker(Scanner *s, TSLexer *lexer,
+                                          bool left_block_quote) {
+  if (is_div_marker_next(s, lexer)) {
+    return true;
+  }
+  return list_marker_ends_paragraph(s, left_block_quote) &&
+         scan_list_marker(s, lexer);
 }
 
 static void ensure_list_open(Scanner *s, BlockType type, uint8_t indent) {
@@ -2539,7 +2572,10 @@ static bool parse_hard_line_break(Scanner *s, TSLexer *lexer) {
   return true;
 }
 
-static bool end_paragraph_in_block_quote(Scanner *s, TSLexer *lexer) {
+// Sets `left_block_quote` if there's an open block quote
+// and the line doesn't have any `>` marker.
+static bool end_paragraph_in_block_quote(Scanner *s, TSLexer *lexer,
+                                         bool *left_block_quote) {
   Block *block = find_block(s, BLOCK_QUOTE);
   if (!block) {
     return false;
@@ -2551,6 +2587,7 @@ static bool end_paragraph_in_block_quote(Scanner *s, TSLexer *lexer) {
 
   // No blockquote marker.
   if (marker_count == 0) {
+    *left_block_quote = true;
     return false;
   }
 
@@ -2560,7 +2597,7 @@ static bool end_paragraph_in_block_quote(Scanner *s, TSLexer *lexer) {
   }
 
   if (block != peek_block(s) &&
-      scan_containing_block_closing_marker(s, lexer)) {
+      scan_paragraph_closing_marker(s, lexer, false)) {
     return true;
   }
 
@@ -2593,11 +2630,12 @@ static bool close_paragraph(Scanner *s, TSLexer *lexer) {
     return true;
   }
 
-  if (end_paragraph_in_block_quote(s, lexer)) {
+  bool left_block_quote = false;
+  if (end_paragraph_in_block_quote(s, lexer, &left_block_quote)) {
     return true;
   }
 
-  if (scan_containing_block_closing_marker(s, lexer)) {
+  if (scan_paragraph_closing_marker(s, lexer, left_block_quote)) {
     return true;
   }
 
