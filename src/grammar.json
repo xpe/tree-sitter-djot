@@ -2269,16 +2269,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "FIELD",
-          "name": "begin_marker",
-          "content": {
-            "type": "SYMBOL",
-            "name": "emphasis_begin"
-          }
-        },
-        {
           "type": "SYMBOL",
-          "name": "_emphasis_mark_begin"
+          "name": "_emphasis_open"
         },
         {
           "type": "FIELD",
@@ -2300,6 +2292,23 @@
             "type": "SYMBOL",
             "name": "emphasis_end"
           }
+        }
+      ]
+    },
+    "_emphasis_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "begin_marker",
+          "content": {
+            "type": "SYMBOL",
+            "name": "emphasis_begin"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_emphasis_mark_begin"
         }
       ]
     },
@@ -2329,16 +2338,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "FIELD",
-          "name": "begin_marker",
-          "content": {
-            "type": "SYMBOL",
-            "name": "strong_begin"
-          }
-        },
-        {
           "type": "SYMBOL",
-          "name": "_strong_mark_begin"
+          "name": "_strong_open"
         },
         {
           "type": "FIELD",
@@ -2360,6 +2361,23 @@
             "type": "SYMBOL",
             "name": "strong_end"
           }
+        }
+      ]
+    },
+    "_strong_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "begin_marker",
+          "content": {
+            "type": "SYMBOL",
+            "name": "strong_begin"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_strong_mark_begin"
         }
       ]
     },
@@ -2389,16 +2407,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "FIELD",
-          "name": "begin_marker",
-          "content": {
-            "type": "SYMBOL",
-            "name": "superscript_begin"
-          }
-        },
-        {
           "type": "SYMBOL",
-          "name": "_superscript_mark_begin"
+          "name": "_superscript_open"
         },
         {
           "type": "FIELD",
@@ -2420,6 +2430,23 @@
             "type": "SYMBOL",
             "name": "superscript_end"
           }
+        }
+      ]
+    },
+    "_superscript_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "begin_marker",
+          "content": {
+            "type": "SYMBOL",
+            "name": "superscript_begin"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_superscript_mark_begin"
         }
       ]
     },
@@ -2449,16 +2476,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "FIELD",
-          "name": "begin_marker",
-          "content": {
-            "type": "SYMBOL",
-            "name": "subscript_begin"
-          }
-        },
-        {
           "type": "SYMBOL",
-          "name": "_subscript_mark_begin"
+          "name": "_subscript_open"
         },
         {
           "type": "FIELD",
@@ -2480,6 +2499,23 @@
             "type": "SYMBOL",
             "name": "subscript_end"
           }
+        }
+      ]
+    },
+    "_subscript_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "begin_marker",
+          "content": {
+            "type": "SYMBOL",
+            "name": "subscript_begin"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_subscript_mark_begin"
         }
       ]
     },
@@ -2509,16 +2545,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "FIELD",
-          "name": "begin_marker",
-          "content": {
-            "type": "SYMBOL",
-            "name": "highlighted_begin"
-          }
-        },
-        {
           "type": "SYMBOL",
-          "name": "_highlighted_mark_begin"
+          "name": "_highlighted_open"
         },
         {
           "type": "FIELD",
@@ -2543,6 +2571,23 @@
         }
       ]
     },
+    "_highlighted_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "begin_marker",
+          "content": {
+            "type": "SYMBOL",
+            "name": "highlighted_begin"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_highlighted_mark_begin"
+        }
+      ]
+    },
     "highlighted_begin": {
       "type": "STRING",
       "value": "{="
@@ -2551,16 +2596,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "FIELD",
-          "name": "begin_marker",
-          "content": {
-            "type": "SYMBOL",
-            "name": "insert_begin"
-          }
-        },
-        {
           "type": "SYMBOL",
-          "name": "_insert_mark_begin"
+          "name": "_insert_open"
         },
         {
           "type": "FIELD",
@@ -2585,6 +2622,23 @@
         }
       ]
     },
+    "_insert_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "begin_marker",
+          "content": {
+            "type": "SYMBOL",
+            "name": "insert_begin"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_insert_mark_begin"
+        }
+      ]
+    },
     "insert_begin": {
       "type": "STRING",
       "value": "{+"
@@ -2593,16 +2647,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "FIELD",
-          "name": "begin_marker",
-          "content": {
-            "type": "SYMBOL",
-            "name": "delete_begin"
-          }
-        },
-        {
           "type": "SYMBOL",
-          "name": "_delete_mark_begin"
+          "name": "_delete_open"
         },
         {
           "type": "FIELD",
@@ -2624,6 +2670,23 @@
             "type": "SYMBOL",
             "name": "delete_end"
           }
+        }
+      ]
+    },
+    "_delete_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "begin_marker",
+          "content": {
+            "type": "SYMBOL",
+            "name": "delete_begin"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_delete_mark_begin"
         }
       ]
     },
@@ -2749,15 +2812,7 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_image_description_begin"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_image_open_check"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_square_bracket_span_mark_begin"
+          "name": "_image_description_open"
         },
         {
           "type": "CHOICE",
@@ -2779,6 +2834,23 @@
           },
           "named": false,
           "value": "]"
+        }
+      ]
+    },
+    "_image_description_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_image_description_begin"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_image_open_check"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_square_bracket_span_mark_begin"
         }
       ]
     },
@@ -2869,15 +2941,7 @@
           "members": [
             {
               "type": "SYMBOL",
-              "name": "_bracketed_text_begin"
-            },
-            {
-              "type": "SYMBOL",
-              "name": "_bracketed_text_open_check"
-            },
-            {
-              "type": "SYMBOL",
-              "name": "_square_bracket_span_mark_begin"
+              "name": "_bracketed_text_open"
             },
             {
               "type": "SYMBOL",
@@ -2905,15 +2969,7 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_bracketed_text_begin"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_bracketed_text_open_check"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_square_bracket_span_mark_begin"
+          "name": "_bracketed_text_open"
         },
         {
           "type": "FIELD",
@@ -2948,6 +3004,23 @@
             "type": "SYMBOL",
             "name": "inline_attribute"
           }
+        }
+      ]
+    },
+    "_bracketed_text_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_bracketed_text_begin"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_bracketed_text_open_check"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_square_bracket_span_mark_begin"
         }
       ]
     },

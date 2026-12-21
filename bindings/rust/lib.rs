@@ -57,4 +57,31 @@ mod tests {
             .set_language(&super::LANGUAGE.into())
             .expect("Error loading Djot parser");
     }
+
+    /// An editor may look up the bracket at a position by an empty range, as
+    /// Helix does. A zero-width token at that position must not hide it.
+    #[test]
+    fn test_empty_range_finds_bracket_after_opening_marker() {
+        let mut parser = tree_sitter::Parser::new();
+        parser
+            .set_language(&super::LANGUAGE.into())
+            .expect("Error loading Djot parser");
+        for text in [
+            "_(a)_",
+            "*(a)*",
+            "^(a)^",
+            "~(a)~",
+            "{=(a)=}",
+            "{+(a)+}",
+            "{-(a)-}",
+            "[(a)](b)",
+            "[(a)]{.b}",
+            "![(a)](b)",
+        ] {
+            let tree = parser.parse(text, None).unwrap();
+            let at = text.find('(').unwrap();
+            let node = tree.root_node().descendant_for_byte_range(at, at).unwrap();
+            assert_eq!(node.kind(), "(", "{text}");
+        }
+    }
 }

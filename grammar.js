@@ -515,6 +515,13 @@ export default grammar({
 
     symbol: (_) => token(seq(":", /[\w\d_-]+/, ":")),
 
+    // Each `_*_open` rule below groups an element's opening marker with the
+    // zero-width tokens that follow it. As a direct child of the element, such a
+    // token would hide a bracket right after the marker, as in `_(a)_`: a lookup
+    // of the node at an empty range, which Helix makes to match brackets, takes
+    // an empty node before the node that starts at the same position. It passes
+    // over a group, which ends where the bracket starts.
+
     // Emphasis and strong are a little special as they don't allow spaces next
     // to begin and end markers unless using the bracketed variant.
     // The strategy to solve this:
@@ -525,65 +532,78 @@ export default grammar({
     //      and not for the `_` case.
     emphasis: ($) =>
       seq(
-        field("begin_marker", $.emphasis_begin),
-        $._emphasis_mark_begin,
+        $._emphasis_open,
         field("content", alias($._inline_without_trailing_space, $.content)),
         field("end_marker", $.emphasis_end),
       ),
+    _emphasis_open: ($) =>
+      seq(field("begin_marker", $.emphasis_begin), $._emphasis_mark_begin),
     emphasis_begin: ($) => choice("{_", seq("_", $._non_whitespace_check)),
 
     strong: ($) =>
       seq(
-        field("begin_marker", $.strong_begin),
-        $._strong_mark_begin,
+        $._strong_open,
         field("content", alias($._inline_without_trailing_space, $.content)),
         field("end_marker", $.strong_end),
       ),
+    _strong_open: ($) =>
+      seq(field("begin_marker", $.strong_begin), $._strong_mark_begin),
     strong_begin: ($) => choice("{*", seq("*", $._non_whitespace_check)),
 
     // The syntax description isn't clear about if non-bracket can contain surrounding spaces.
     // The live playground suggests that yes they can, although it's a bit inconsistent.
     superscript: ($) =>
       seq(
-        field("begin_marker", $.superscript_begin),
-        $._superscript_mark_begin,
+        $._superscript_open,
         field("content", alias($._inline_without_trailing_space, $.content)),
         field("end_marker", $.superscript_end),
+      ),
+    _superscript_open: ($) =>
+      seq(
+        field("begin_marker", $.superscript_begin),
+        $._superscript_mark_begin,
       ),
     superscript_begin: ($) => choice("{^", seq("^", $._non_whitespace_check)),
 
     subscript: ($) =>
       seq(
-        field("begin_marker", $.subscript_begin),
-        $._subscript_mark_begin,
+        $._subscript_open,
         field("content", alias($._inline_without_trailing_space, $.content)),
         field("end_marker", $.subscript_end),
       ),
+    _subscript_open: ($) =>
+      seq(field("begin_marker", $.subscript_begin), $._subscript_mark_begin),
     subscript_begin: ($) => choice("{~", seq("~", $._non_whitespace_check)),
 
     highlighted: ($) =>
       seq(
-        field("begin_marker", $.highlighted_begin),
-        $._highlighted_mark_begin,
+        $._highlighted_open,
         field("content", alias($._inline, $.content)),
         field("end_marker", $.highlighted_end),
+      ),
+    _highlighted_open: ($) =>
+      seq(
+        field("begin_marker", $.highlighted_begin),
+        $._highlighted_mark_begin,
       ),
     highlighted_begin: (_) => "{=",
     insert: ($) =>
       seq(
-        field("begin_marker", $.insert_begin),
-        $._insert_mark_begin,
+        $._insert_open,
         field("content", alias($._inline, $.content)),
         field("end_marker", $.insert_end),
       ),
+    _insert_open: ($) =>
+      seq(field("begin_marker", $.insert_begin), $._insert_mark_begin),
     insert_begin: (_) => "{+",
     delete: ($) =>
       seq(
-        field("begin_marker", $.delete_begin),
-        $._delete_mark_begin,
+        $._delete_open,
         field("content", alias($._inline, $.content)),
         field("end_marker", $.delete_end),
       ),
+    _delete_open: ($) =>
+      seq(field("begin_marker", $.delete_begin), $._delete_mark_begin),
     delete_begin: (_) => "{-",
 
     footnote_reference: ($) =>
@@ -616,11 +636,15 @@ export default grammar({
 
     image_description: ($) =>
       seq(
+        $._image_description_open,
+        optional($._inline),
+        alias($._square_bracket_span_end, "]"),
+      ),
+    _image_description_open: ($) =>
+      seq(
         $._image_description_begin,
         $._image_open_check,
         $._square_bracket_span_mark_begin,
-        optional($._inline),
-        alias($._square_bracket_span_end, "]"),
       ),
     _image_description_begin: (_) => "![",
 
@@ -638,9 +662,7 @@ export default grammar({
     link_text: ($) =>
       choice(
         seq(
-          $._bracketed_text_begin,
-          $._bracketed_text_open_check,
-          $._square_bracket_span_mark_begin,
+          $._bracketed_text_open,
           $._inline,
           // Alias to "]" to allow us to highlight it in Neovim.
           // Maybe some bug, or some undocumented behavior?
@@ -654,9 +676,7 @@ export default grammar({
 
     span: ($) =>
       seq(
-        $._bracketed_text_begin,
-        $._bracketed_text_open_check,
-        $._square_bracket_span_mark_begin,
+        $._bracketed_text_open,
         field("content", alias($._inline, $.content)),
         // Prefer span over regular text + inline attribute.
         prec.dynamic(
@@ -666,6 +686,12 @@ export default grammar({
         field("attribute", $.inline_attribute),
       ),
 
+    _bracketed_text_open: ($) =>
+      seq(
+        $._bracketed_text_begin,
+        $._bracketed_text_open_check,
+        $._square_bracket_span_mark_begin,
+      ),
     _bracketed_text_begin: (_) => "[",
 
     _standalone_inline_attribute: ($) =>
