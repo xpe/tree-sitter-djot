@@ -3784,6 +3784,10 @@
           ]
         },
         {
+          "type": "STRING",
+          "value": ")"
+        },
+        {
           "type": "SYMBOL",
           "name": "_square_bracket_span_text_close"
         },

@@ -820,6 +820,9 @@ export default grammar({
         seq("![", choice($._square_bracket_span_mark_begin, $._in_fallback)),
         seq("[", choice($._square_bracket_span_mark_begin, $._in_fallback)),
         seq("(", choice($._parens_span_mark_begin, $._in_fallback)),
+        // Gives the `)` of parentheses in text a node, as the `(` above has one,
+        // so that an editor can match the pair.
+        ")",
         // Balances the bracket count to allow nested links inside images
         // for example.
         $._square_bracket_span_text_close,
