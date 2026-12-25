@@ -14,7 +14,6 @@ export default grammar({
     [$.insert_begin, $._symbol_fallback],
     [$.delete_begin, $._symbol_fallback],
     [$.footnote_marker_begin, $._symbol_fallback],
-    [$.block_math, $._symbol_fallback],
     [$.inline_math, $._symbol_fallback],
     [$.link_text, $._symbol_fallback],
     [$._curly_bracket_span_begin, $._curly_bracket_span_fallback],
@@ -54,7 +53,6 @@ export default grammar({
         $.code_block,
         $.thematic_break,
         $.block_quote,
-        alias($.block_math, $.math),
         $.link_reference_definition,
         $.block_attribute,
         $._paragraph,
@@ -348,15 +346,6 @@ export default grammar({
         repeat1(
           prec.left(alias($._block_quote_continuation, $.block_quote_marker)),
         ),
-      ),
-
-    block_math: ($) =>
-      seq(
-        field("math_marker", alias("$$", $.math_marker)),
-        field("begin_marker", alias($._verbatim_begin, $.math_marker_begin)),
-        field("content", alias($._verbatim_content, $.content)),
-        field("end_marker", alias($._verbatim_end, $.math_marker_end)),
-        $._eof_or_newline,
       ),
 
     link_reference_definition: ($) =>
@@ -811,9 +800,11 @@ export default grammar({
       ),
     raw_inline_attribute: ($) =>
       seq(token.immediate("{="), field("language", $.language), "}"),
+    // `$` and a verbatim is math in the line, and `$$` is math on display. Both
+    // are parts of a paragraph.
     inline_math: ($) =>
       seq(
-        field("math_marker", alias("$", $.math_marker)),
+        field("math_marker", alias(choice("$$", "$"), $.math_marker)),
         field("begin_marker", alias($._verbatim_begin, $.math_marker_begin)),
         field("content", alias($._verbatim_content, $.content)),
         field("end_marker", alias($._verbatim_end, $.math_marker_end)),
@@ -921,10 +912,10 @@ export default grammar({
     // Token to implicitly terminate open blocks,
     // for instance in this case:
     //
-    //    :::
     //    ::::
+    //    :::
     //    txt
-    //    :::   <- closes both divs
+    //    ::::   <- closes both divs
     //
     // `_block_close` is used to close both open divs,
     // and the outer most div consumes the optional ending div marker.

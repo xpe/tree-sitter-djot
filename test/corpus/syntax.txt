@@ -592,7 +592,7 @@ ghi
       (paragraph))))
 
 ===============================================================================
-Block quote: multilevel close nesting
+Block quote: a line with fewer markers continues the paragraph
 ===============================================================================
 > > > a
 > b
@@ -611,9 +611,8 @@ c
           (block_quote
             (block_quote_marker)
             (content
-              (paragraph)))))
-      (block_quote_marker)
-      (paragraph)))
+              (paragraph
+                (block_quote_marker))))))))
   (paragraph))
 
 ===============================================================================
@@ -2207,7 +2206,7 @@ Div: opening fence ends the file without a newline
         (class_name)))))
 
 ===============================================================================
-Block math: ends the file without a newline
+Math: Multiple ends the file without a newline
 ===============================================================================
 # H
 
@@ -2220,25 +2219,27 @@ $$`x`
       (marker)
       (content))
     (section_content
-      (math
-        (math_marker)
-        (math_marker_begin)
-        (content)
-        (math_marker_end)))))
+      (paragraph
+        (math
+          (math_marker)
+          (math_marker_begin)
+          (content)
+          (math_marker_end))))))
 
-===============================================================================
+================================================================================
 Div: nested
-===============================================================================
-:::
+================================================================================
+::::
 1
 
-::::
+:::
 2
-::::
-
 :::
 
--------------------------------------------------------------------------------
+3
+::::
+
+--------------------------------------------------------------------------------
 
 (document
   (div
@@ -2249,21 +2250,21 @@ Div: nested
         (div_marker_begin)
         (content
           (paragraph))
-        (div_marker_end)))
+        (div_marker_end))
+      (paragraph))
     (div_marker_end)))
 
-===============================================================================
-Div: close nested div
-===============================================================================
-:::
+================================================================================
+Div: a fence closes the div inside it
+================================================================================
+::::
 1
 
-::::
-2
-
 :::
+2
+::::
 
--------------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 
 (document
   (div
@@ -2277,7 +2278,141 @@ Div: close nested div
     (div_marker_end)))
 
 ===============================================================================
-Div: nested with same-length classed fences
+Div: a longer fence closes it
+===============================================================================
+:::
+1
+
+::::
+2
+::::
+
+:::
+
+-------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (paragraph))
+    (div_marker_end))
+  (paragraph)
+  (div
+    (div_marker_begin)))
+
+===============================================================================
+Div: a longer fence closes it, and a later one opens another
+===============================================================================
+:::
+1
+
+::::
+2
+
+:::
+
+-------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (paragraph))
+    (div_marker_end))
+  (paragraph)
+  (div
+    (div_marker_begin)))
+
+================================================================================
+Div: a fence closes the outer of two divs with the same length
+================================================================================
+::: a
+::: b
+x
+:::
+
+y
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (div
+        (div_marker_begin)
+        (class_name)
+        (content
+          (paragraph))))
+    (div_marker_end))
+  (paragraph))
+
+================================================================================
+Div: a fence after another marker opens a div
+================================================================================
+:::
+- :::
+  a
+
+> ::::
+> b
+:::
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (div
+              (div_marker_begin)
+              (content
+                (paragraph))))))
+      (block_quote
+        (block_quote_marker)
+        (content
+          (div
+            (div_marker_begin)
+            (content
+              (paragraph
+                (block_quote_marker)))))))
+    (div_marker_end)))
+
+================================================================================
+Div: a fence on the line after an empty list marker
+================================================================================
+- 
+  :::
+  a
+  :::
+- 
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (div
+          (div_marker_begin)
+          (content
+            (paragraph))
+          (div_marker_end))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
+Div: a fence with a class doesn't interrupt a paragraph
 ===============================================================================
 ::: a
 x
@@ -2293,14 +2428,10 @@ y
     (div_marker_begin)
     (class_name)
     (content
-      (paragraph)
-      (div
-        (div_marker_begin)
-        (class_name)
-        (content
-          (paragraph))
-        (div_marker_end)))
-    (div_marker_end)))
+      (paragraph))
+    (div_marker_end))
+  (div
+    (div_marker_begin)))
 
 ===============================================================================
 Div: inside block quote
@@ -4772,6 +4903,27 @@ that continues
       (paragraph)
       (paragraph))))
 
+================================================================================
+Footnote: a line with one space more than the marker
+================================================================================
+[^n]: a
+
+ b
+
+c
+
+--------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph)
+      (paragraph)))
+  (paragraph))
+
 ===============================================================================
 Footnote: With block quote
 ===============================================================================
@@ -5138,6 +5290,207 @@ Guesses:
     (content
       (paragraph))
     (div_marker_end)))
+
+================================================================================
+Paragraph: not interrupted by a fence without an open div
+================================================================================
+a
+:::
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph))
+
+================================================================================
+Paragraph: not interrupted by a list in a div in a list item
+================================================================================
+- ::: x
+  a
+  - b
+  :::
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (div
+          (div_marker_begin)
+          (class_name)
+          (content
+            (paragraph))
+          (div_marker_end))))))
+
+================================================================================
+Paragraph: not interrupted by an indented list in a footnote
+================================================================================
+[^n]: a
+  - b
+
+--------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph))))
+
+================================================================================
+Paragraph: not interrupted by text after a bracket in a block quote
+================================================================================
+> a
+>a) b
+>- c
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph))))
+
+================================================================================
+Paragraph: a block without indentation ends the list item
+================================================================================
+* a
+# h
+
+- a
+```
+b
+```
+- c
+> d
+- e
+{.f}
+- g
+[^h]: i
+- j
+| k |
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_star)
+      (list_item_content
+        (paragraph))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (paragraph))))
+      (code_block
+        (code_block_marker_begin)
+        (code)
+        (code_block_marker_end))
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (paragraph))))
+      (block_quote
+        (block_quote_marker)
+        (content
+          (paragraph)))
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (paragraph))))
+      (block_attribute
+        (args
+          (class)))
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (paragraph))))
+      (footnote
+        (footnote_marker_begin)
+        (reference_label)
+        (footnote_marker_end)
+        (footnote_content
+          (paragraph)))
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (paragraph))))
+      (table
+        (table_row
+          (table_cell))))))
+
+================================================================================
+Paragraph: text without indentation continues the list item
+================================================================================
+- a
+{.b} c
+- d
+| e
+- f
+[g] h
+- i
+#j
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+================================================================================
+Paragraph: a block without a marker ends the block quote
+================================================================================
+> a
+***
+> b
+# c
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph)))
+  (thematic_break)
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph)))
+  (section
+    (heading
+      (marker)
+      (content))))
 
 ===============================================================================
 Paragraph: not interrupted by a list in a block quote
@@ -8604,14 +8957,15 @@ $$`1 + 2`
 -------------------------------------------------------------------------------
 
 (document
-  (math
-    (math_marker)
-    (math_marker_begin)
-    (content)
-    (math_marker_end)))
+  (paragraph
+    (math
+      (math_marker)
+      (math_marker_begin)
+      (content)
+      (math_marker_end))))
 
 ===============================================================================
-Math: Multiple ends paragraph
+Math: Multiple in a paragraph
 ===============================================================================
 x
 $$`1 + 2`
@@ -8619,12 +8973,12 @@ $$`1 + 2`
 -------------------------------------------------------------------------------
 
 (document
-  (paragraph)
-  (math
-    (math_marker)
-    (math_marker_begin)
-    (content)
-    (math_marker_end)))
+  (paragraph
+    (math
+      (math_marker)
+      (math_marker_begin)
+      (content)
+      (math_marker_end))))
 
 ===============================================================================
 Math: Close
