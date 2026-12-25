@@ -2958,6 +2958,56 @@ List: With sublist
               (paragraph))))))))
 
 ===============================================================================
+List: a marker right below a paragraph continues it
+===============================================================================
+- one
+  - two
+  1. three
+
+  - sub
+- four
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph))))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
+List: a marker right below a definition's term continues it
+===============================================================================
+: term
+  - more
+
+  - Def
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_definition)
+      (term)
+      (definition
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph))))))))
+
+===============================================================================
 List: plus
 ===============================================================================
 + one

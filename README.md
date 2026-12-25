@@ -15,25 +15,6 @@ Aims to be fully feature complete with the [Djot specification][] with a few ext
   ---
   ````
 
-- Parses tight sublists.
-
-  Normally in Djot you need to surround a list inside a list with spaces:
-
-  ```
-  - List
-
-    - Another
-    - list
-  ```
-
-  This grammar doesn't require a space and recognizes this as a sublist:
-
-  ```
-  - List
-    - Another
-    - list
-   ```
-
 - Parses standalone `TODO`, `NOTE` and `FIXME`.
 
 [Tree-sitter]: https://tree-sitter.github.io/tree-sitter/

@@ -236,12 +236,11 @@ typedef enum {
 
 // Which block would a line begin that stands by itself? This is what the
 // containers around a paragraph ask about its next line. The kinds that none of
-// them tells apart, such as a heading and a table row, share `START_OTHER`.
+// them tells apart, such as a heading and a list item, share `START_OTHER`.
 typedef enum {
   START_BLANK,
   START_PARAGRAPH,
   START_BLOCK_QUOTE,
-  START_LIST_ITEM,
   START_OTHER,
 } BlockStart;
 
@@ -2734,8 +2733,9 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
   case ':': {
     uint8_t colons = consume_chars(s, lexer, ':');
     if (colons == 1) {
-      // Not a `START_LIST_ITEM`, because a definition list is no tight sublist.
-      return lexer->lookahead == ' ' ? START_OTHER : START_PARAGRAPH;
+      // The marker of a definition list.
+      found = lexer->lookahead == ' ';
+      break;
     }
     if (colons < 3) {
       return START_PARAGRAPH;
@@ -2761,19 +2761,17 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
     break;
   case '-':
   case '*': {
+    // The marker of a list, or a thematic break.
     char marker = lexer->lookahead;
     advance(s, lexer);
-    bool is_list_marker = lexer->lookahead == ' ';
-    // A thematic break has priority over a list, see
-    // `parse_list_marker_or_thematic_break`.
-    if (consume_line_with_char_or_whitespace(s, lexer, marker) >= 2) {
-      return START_OTHER;
-    }
-    return is_list_marker ? START_LIST_ITEM : START_PARAGRAPH;
+    found = lexer->lookahead == ' ' ||
+            consume_line_with_char_or_whitespace(s, lexer, marker) >= 2;
+    break;
   }
   case '+':
     advance(s, lexer);
-    return lexer->lookahead == ' ' ? START_LIST_ITEM : START_PARAGRAPH;
+    found = lexer->lookahead == ' ';
+    break;
   case '|': {
     advance(s, lexer);
     bool separator;
@@ -2805,9 +2803,8 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
     break;
   }
   default:
-    return scan_ordered_list_marker_token(s, lexer) != IGNORED
-               ? START_LIST_ITEM
-               : START_PARAGRAPH;
+    found = scan_ordered_list_marker_token(s, lexer) != IGNORED;
+    break;
   }
   return found ? START_OTHER : START_PARAGRAPH;
 }
@@ -2865,11 +2862,6 @@ static bool scan_paragraph_end(Scanner *s, TSLexer *lexer, uint8_t indent,
       }
     } else if (is_list(b->type) || b->type == FOOTNOTE) {
       if (indent < b->data) {
-        return true;
-      }
-      // A tight sublist, which is an extension to Djot.
-      if (start == START_LIST_ITEM && is_list(b->type) &&
-          i + 1 == s->open_blocks.size) {
         return true;
       }
     }
