@@ -2113,6 +2113,143 @@ Link reference definition: destination not required
   (link_reference_definition
     (link_label)))
 
+================================================================================
+Link reference definition: no space after the colon
+================================================================================
+[a]:b
+[c]::d
+
+e
+
+--------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (paragraph))
+
+================================================================================
+Link reference definition: other spaces than one
+================================================================================
+[a]:	b
+[c]:  d  
+[e]: 
+
+--------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (link_reference_definition
+    (link_label)))
+
+================================================================================
+Link reference definition: a destination with spaces
+================================================================================
+[a]: b c
+[d]:- e  f
+
+--------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (link_reference_definition
+    (link_label)
+    (link_destination)))
+
+================================================================================
+Link reference definition: with indentation
+================================================================================
+ [a]: b
+
+- c
+
+    [d]:e
+
+:::
+  [f]:
+:::
+
+--------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)
+        (link_reference_definition
+          (link_label)
+          (link_destination)))))
+  (div
+    (div_marker_begin)
+    (content
+      (link_reference_definition
+        (link_label)))
+    (div_marker_end)))
+
+================================================================================
+Link reference definition: with indentation, below another block
+================================================================================
+| a |
+ [b]: c
+> d
+ [e]:f
+# g
+	[h]: i
+
+--------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell)))
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph)))
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (link_reference_definition
+        (link_label)
+        (link_destination)))))
+
+================================================================================
+Link reference definition: an empty label
+================================================================================
+[]: a
+[]:b
+
+--------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_destination))
+  (link_reference_definition
+    (link_destination)))
+
 ===============================================================================
 Link reference definition: multiple with emphasis
 ===============================================================================
@@ -6341,6 +6478,170 @@ Footnote: simple
     (footnote_content
       (paragraph))))
 
+================================================================================
+Footnote: no space after the marker
+================================================================================
+[^a]:b
+[^c]:- d
+
+  e
+[^f]:[g]:h
+
+--------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph)))
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (paragraph))))
+      (paragraph)))
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (link_reference_definition
+        (link_label)
+        (link_destination)))))
+
+================================================================================
+Footnote: a marker alone on its line
+================================================================================
+[^a]:
+b
+
+[^c]: 
+
+  d
+
+[^e]:
+# f
+
+--------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph)))
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph)))
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content))
+  (section
+    (heading
+      (marker)
+      (content))))
+
+================================================================================
+Footnote: a marker alone on its line in a list item and a block quote
+================================================================================
+- [^a]:
+  b
+- c
+
+> [^d]:
+>
+> e
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (footnote
+          (footnote_marker_begin)
+          (reference_label)
+          (footnote_marker_end)
+          (footnote_content
+            (paragraph)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (footnote
+        (footnote_marker_begin)
+        (reference_label)
+        (footnote_marker_end)
+        (footnote_content))
+      (block_quote_marker)
+      (block_quote_marker)
+      (paragraph))))
+
+================================================================================
+Footnote: a marker ends the file without a newline
+================================================================================
+[^a]:
+--------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)))
+
+================================================================================
+Footnote: with indentation
+================================================================================
+ [^a]: b
+
+  c
+
+ d
+
+--------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph)
+      (paragraph)))
+  (paragraph))
+
+================================================================================
+Footnote: spaces around the label
+================================================================================
+[^ a ]: b
+
+--------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph))))
+
 ===============================================================================
 Footnote: before heading
 ===============================================================================
@@ -6810,6 +7111,27 @@ Paragraph: an indented verbatim that begins with colons
 
   `:::
 b`
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))))
+
+================================================================================
+Paragraph: an indented verbatim that begins like a definition
+================================================================================
+  `[a]: b`
+
+  `[^a]: b`
 
 --------------------------------------------------------------------------------
 

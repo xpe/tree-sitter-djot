@@ -235,10 +235,13 @@ export default grammar({
       seq(
         $._footnote_mark_begin,
         $.footnote_marker_begin,
+        optional($._whitespace1),
         field("label", $.reference_label),
+        optional($._whitespace1),
         alias("]:", $.footnote_marker_end),
-        $._whitespace1,
-        field("content", $.footnote_content),
+        $._whitespace,
+        // Without content, the file ends right after the marker.
+        choice(field("content", $.footnote_content), $._footnote_end),
       ),
     footnote_content: ($) =>
       seq(
@@ -384,14 +387,21 @@ export default grammar({
       seq(
         $._link_ref_def_mark_begin,
         "[",
-        field("label", alias($._inline, $.link_label)),
+        optional(field("label", alias($._inline, $.link_label))),
         $._link_ref_def_label_end,
         "]",
         ":",
-        optional(seq($._whitespace1, field("destination", $.link_destination))),
+        optional($._whitespace1),
+        optional(
+          seq(
+            field("destination", $.link_destination),
+            optional($._whitespace1),
+          ),
+        ),
         $._eof_or_newline,
       ),
-    link_destination: (_) => /\S+/,
+    // The rest of the line, which may have spaces too.
+    link_destination: (_) => /\S([^\n]*\S)?/,
 
     block_attribute: ($) =>
       seq(

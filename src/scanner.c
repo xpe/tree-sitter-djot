@@ -1614,18 +1614,20 @@ static bool parse_open_bracket(Scanner *s, TSLexer *lexer,
   //   [^x]: footnote
   //   [yy]: link definition
   //
-  // Both markers are zero-width tokens that scans the entire line for
-  // validity.
+  // Both markers are tokens that end before the bracket, so they take in only the
+  // indentation of the line. They scan the line up to the colon for validity.
 
   if (!valid_symbols[FOOTNOTE_MARK_BEGIN] &&
       !valid_symbols[LINK_REF_DEF_MARK_BEGIN]) {
     return false;
   }
 
-  // Scan initial `[^`
-  if (lexer->lookahead != '[') {
+  // Scan initial `[^`. Not after what a scan above has skipped without a match,
+  // as in an indented `[a]: b` between backticks.
+  if (lexer->lookahead != '[' || s->advanced > 0) {
     return false;
   }
+  lexer->mark_end(lexer);
   advance(s, lexer);
 
   if (lexer->lookahead == '^') {
