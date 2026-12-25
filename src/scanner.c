@@ -683,19 +683,6 @@ static bool close_innermost_block(Scanner *s, TSLexer *lexer,
   return false;
 }
 
-static bool scan_eof_or_blankline(Scanner *s, TSLexer *lexer) {
-  if (lexer->eof(lexer)) {
-    return true;
-    // We've already parsed any leading whitespace in the beginning of the
-    // scan function.
-  } else if (lexer->lookahead == '\n') {
-    advance(s, lexer);
-    return true;
-  } else {
-    return false;
-  }
-}
-
 static bool scan_identifier(Scanner *s, TSLexer *lexer) {
   bool any_scanned = false;
   while (!lexer->eof(lexer)) {
@@ -747,10 +734,6 @@ static bool parse_item_continuation(TSLexer *lexer, const bool *valid_symbols) {
     return false;
   }
   return true;
-}
-
-static bool is_div_marker_next(Scanner *s, TSLexer *lexer) {
-  return consume_chars(s, lexer, ':') >= 3;
 }
 
 // Try to close an open verbatim implicitly
@@ -1357,17 +1340,6 @@ static TokenType scan_list_marker_token(Scanner *s, TSLexer *lexer) {
   return scan_ordered_list_marker_token(s, lexer);
 }
 
-static bool scan_list_marker(Scanner *s, TSLexer *lexer) {
-  TokenType marker = scan_list_marker_token(s, lexer);
-  return marker != IGNORED;
-}
-
-// Can we scan a block closing marker?
-// For example, if we see a valid div marker.
-static bool scan_containing_block_closing_marker(Scanner *s, TSLexer *lexer) {
-  return is_div_marker_next(s, lexer) || scan_list_marker(s, lexer);
-}
-
 // May a list's item or a footnote begin here? At the last column that the scanner
 // counts, it couldn't tell the item from one inside it, so the marker is text.
 static bool may_begin_item(Scanner *s) {
@@ -1789,89 +1761,57 @@ static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
   return false;
 }
 
+// Begin a heading, or close a section that the heading ends.
 static bool parse_heading(Scanner *s, TSLexer *lexer,
                           const bool *valid_symbols) {
-  // Note that headings don't contain other blocks, only inline.
-  Block *top = peek_block(s);
-
-  // Avoids consuming `#` inside code/verbatim contexts.
-  if ((top && top->type == CODE_BLOCK)) {
+  if (!valid_symbols[HEADING_BEGIN]) {
     return false;
   }
 
-  bool top_heading = top && top->type == HEADING;
-
   uint8_t hash_count = consume_chars(s, lexer, '#');
+  if (hash_count == 0 || lexer->lookahead != ' ') {
+    return false;
+  }
+  advance(s, lexer); // Consume the ' '.
 
-  // We found a `# ` that can start or continue a heading.
-  if (hash_count > 0 && lexer->lookahead == ' ') {
-    if (!valid_symbols[HEADING_BEGIN] && !valid_symbols[HEADING_CONTINUATION] &&
-        !valid_symbols[BLOCK_CLOSE]) {
-      return false;
-    }
-
-    advance(s, lexer); // Consume the ' '.
-
-    if (valid_symbols[HEADING_CONTINUATION] && top_heading &&
-        top->data == hash_count) {
-      // We're in a heading matching the same number of '#'.
-      lexer->mark_end(lexer);
-      lexer->result_symbol = HEADING_CONTINUATION;
-      return true;
-    }
-
-    if (valid_symbols[BLOCK_CLOSE] && top_heading && top->data != hash_count &&
-        s->open_inline.size == 0) {
-      // Found a mismatched heading level, need to close the previous
-      // before opening this one.
-      lexer->result_symbol = BLOCK_CLOSE;
-      remove_block(s);
-      return true;
-    }
-
-    // Open a new heading.
-    if (valid_symbols[HEADING_BEGIN]) {
-      // Sections are created on the root level (or nested inside other
-      // sections). They should be closed when a header with the same or fewer
-      // `#` is encountered, and then a new section should be started.
-      if (!top || (top->type == SECTION && top->data < hash_count)) {
-        push_block(s, SECTION, hash_count);
-      } else if (top && top->type == SECTION && top->data >= hash_count) {
-        // NOTE closing multiple nested sections requires us to re-scan the
-        // heading when we return without saving our work.
-        lexer->result_symbol = BLOCK_CLOSE;
-        remove_block(s);
-        return true;
-      }
-
-      push_block(s, HEADING, hash_count);
-      lexer->mark_end(lexer);
-      lexer->result_symbol = HEADING_BEGIN;
-      return true;
-    }
-  } else if (top_heading) {
-    // We didn't find any marker, but we might be able to continue
-    // the heading lazily. A `#` without a space after it is text.
-
-    // We need to always provide a BLOCK_CLOSE to end headings.
-    // We do this here, either when a blankline is followed or
-    // by the end of a container block.
-    if (valid_symbols[BLOCK_CLOSE] && hash_count == 0 &&
-        (scan_eof_or_blankline(s, lexer) ||
-         scan_containing_block_closing_marker(s, lexer))) {
-      remove_block(s);
-      lexer->result_symbol = BLOCK_CLOSE;
-      return true;
-    }
-
-    // We should continue the heading, if it's open.
-    if (valid_symbols[HEADING_CONTINUATION]) {
-      lexer->result_symbol = HEADING_CONTINUATION;
-      return true;
-    }
+  // Sections are created on the root level (or nested inside other
+  // sections). They should be closed when a header with the same or fewer
+  // `#` is encountered, and then a new section should be started.
+  Block *top = peek_block(s);
+  if (!top || (top->type == SECTION && top->data < hash_count)) {
+    push_block(s, SECTION, hash_count);
+  } else if (top->type == SECTION) {
+    // NOTE closing multiple nested sections requires us to re-scan the
+    // heading when we return without saving our work.
+    lexer->result_symbol = BLOCK_CLOSE;
+    remove_block(s);
+    return true;
   }
 
-  return false;
+  // Note that headings don't contain other blocks, only inline.
+  push_block(s, HEADING, hash_count);
+  lexer->mark_end(lexer);
+  lexer->result_symbol = HEADING_BEGIN;
+  return true;
+}
+
+// Go on with the heading at the start of its next line. A heading that doesn't
+// take the line has ended before this, see `begin_line`.
+static bool parse_heading_continuation(Scanner *s, TSLexer *lexer,
+                                       const bool *valid_symbols) {
+  if (lexer->lookahead == '>') {
+    // The marker of a block quote around the heading, or text as in `>a`.
+    if (parse_block_quote(s, lexer, valid_symbols)) {
+      return true;
+    }
+  } else if (consume_chars(s, lexer, '#') > 0 && lexer->lookahead == ' ') {
+    // The line repeats the heading's marker. A `#` without a space is text.
+    advance(s, lexer);
+    lexer->mark_end(lexer);
+  }
+
+  lexer->result_symbol = HEADING_CONTINUATION;
+  return true;
 }
 
 // Scan from a `|` to the next `|`, respecting verbatim and escapes.
@@ -2510,11 +2450,9 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
       }
       break;
     case HEADING:
-      // A heading takes a paragraph's line, and one with as many `#`. Of a line
-      // without a `>`, `parse_heading` decides that.
-      if (line->start == START_BLOCK_QUOTE ||
-          (*marked > 0 && line->start != START_PARAGRAPH &&
-           line->heading_level != b->data)) {
+      // A heading takes only a line that would by itself be a paragraph, or a
+      // heading of the same level.
+      if (line->start != START_PARAGRAPH && line->heading_level != b->data) {
         return i;
       }
       break;
@@ -3420,6 +3358,13 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
+  // A line that goes on with a heading. No scan below may take it for the start
+  // of another block.
+  Block *top = peek_block(s);
+  if (valid_symbols[HEADING_CONTINUATION] && top && top->type == HEADING) {
+    return parse_heading_continuation(s, lexer, valid_symbols);
+  }
+
   // Please note that the parse ordering here is quite messy and there's
   // a lot of order dependencies implicit in the implementation.
   // One day we should clean it up but for now just be aware that
@@ -3505,15 +3450,9 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
   // The scan for a block quote marker skips a `>` that is none, as in `>- a`.
-  // The line is text, so no other block begins after the `>`. It may only
-  // continue a heading.
+  // The line is text, so no other block begins after the `>`.
   if (at_bracket && s->advanced == 1 &&
       lexer->lookahead != ' ' && lexer->lookahead != '\n') {
-    Block *top = peek_block(s);
-    if (valid_symbols[HEADING_CONTINUATION] && top && top->type == HEADING) {
-      lexer->result_symbol = HEADING_CONTINUATION;
-      return true;
-    }
     return false;
   }
   if (parse_heading(s, lexer, valid_symbols)) {

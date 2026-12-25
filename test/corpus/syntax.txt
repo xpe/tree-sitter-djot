@@ -360,6 +360,242 @@ c
     (section_content
       (paragraph))))
 
+================================================================================
+Heading: ends at a line that begins another block
+================================================================================
+# a
+***
+
+# b
+| c |
+
+# d
+> e
+
+# f
+: g
+
+# h
+[^i]: j
+
+# k
+[l]: m
+
+# n
+{.o}
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (thematic_break)))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (table
+        (table_row
+          (table_cell)))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (block_quote
+        (block_quote_marker)
+        (content
+          (paragraph)))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (list
+        (list_item
+          (list_marker_definition)
+          (term)))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (footnote
+        (footnote_marker_begin)
+        (reference_label)
+        (footnote_marker_end)
+        (footnote_content
+          (paragraph)))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (link_reference_definition
+        (link_label)
+        (link_destination))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (block_attribute
+        (args
+          (class))))))
+
+================================================================================
+Heading: goes on in a block quote
+================================================================================
+> # a
+> b
+> # c
+d
+
+> > # e
+> > # f
+> g
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (heading
+        (marker)
+        (content
+          (block_quote_marker)
+          (marker)
+          (block_quote_marker)
+          (marker)
+          (marker)))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (block_quote
+        (block_quote_marker)
+        (content
+          (heading
+            (marker)
+            (content
+              (block_quote_marker)
+              (block_quote_marker)
+              (marker)
+              (block_quote_marker)
+              (marker))))))))
+
+================================================================================
+Heading: ends in a block quote
+================================================================================
+> # a
+> ***
+
+> # b
+> ## c
+>
+> # d
+
+> # e
+***
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (heading
+        (marker)
+        (content))
+      (block_quote_marker)
+      (thematic_break)))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (heading
+        (marker)
+        (content))
+      (block_quote_marker)
+      (heading
+        (marker)
+        (content))
+      (block_quote_marker)
+      (block_quote_marker)
+      (heading
+        (marker)
+        (content))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (heading
+        (marker)
+        (content))))
+  (thematic_break))
+
+================================================================================
+Heading: goes on without the indentation of a list item or a footnote
+================================================================================
+- # a
+b
+
+[^c]: # d
+e
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (heading
+          (marker)
+          (content
+            (marker))))))
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (heading
+        (marker)
+        (content
+          (marker))))))
+
+================================================================================
+Heading: ends where a list item or a footnote ends
+================================================================================
+- # a
+***
+
+[^b]: # c
+***
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (heading
+          (marker)
+          (content)))))
+  (thematic_break)
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (heading
+        (marker)
+        (content))))
+  (thematic_break))
+
 ===============================================================================
 Heading: before list
 ===============================================================================
@@ -7792,6 +8028,20 @@ Subscript: leading space after open marker is not a subscript
 
 (document
   (paragraph))
+
+================================================================================
+Superscript: a number sign after its first marker
+================================================================================
+^# a^
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (superscript
+      (superscript_begin)
+      (content)
+      (superscript_end))))
 
 ===============================================================================
 Superscript: leading space after open marker is not a superscript

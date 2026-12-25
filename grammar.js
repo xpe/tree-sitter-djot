@@ -71,6 +71,7 @@ export default grammar({
         choice($._inline_line, $._eof_or_newline),
         repeat(
           seq(
+            optional($._block_quote_prefix),
             alias($._heading_continuation, $.marker),
             choice($._inline_line, $._eof_or_newline),
           ),
@@ -957,6 +958,7 @@ export default grammar({
     $._heading_begin,
     // Heading continuation can continue a heading, but only if
     // they match the number of `#` (or there's no `#`).
+    // A line that begins another block ends the heading.
     $._heading_continuation,
 
     // Zero-width gate emitted before `_div_begin` when a `:::` fence opens
