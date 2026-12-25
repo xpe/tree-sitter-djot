@@ -2309,8 +2309,12 @@
           "value": "<"
         },
         {
+          "type": "SYMBOL",
+          "name": "_autolink_open_check"
+        },
+        {
           "type": "PATTERN",
-          "value": "[^>\\s]+"
+          "value": "[^<>\\s]+"
         },
         {
           "type": "STRING",
@@ -3951,19 +3955,6 @@
           "value": "<"
         },
         {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "STRING",
-              "value": "<"
-            },
-            {
-              "type": "PATTERN",
-              "value": "[^>\\s]+"
-            }
-          ]
-        },
-        {
           "type": "STRING",
           "value": "$$"
         },
@@ -4429,6 +4420,10 @@
     {
       "type": "SYMBOL",
       "name": "_square_bracket_span_text_close"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_autolink_open_check"
     },
     {
       "type": "SYMBOL",

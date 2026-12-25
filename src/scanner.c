@@ -112,6 +112,7 @@ typedef enum {
   IMAGE_OPEN_CHECK,
   BRACKETED_TEXT_OPEN_CHECK,
   SQUARE_BRACKET_SPAN_TEXT_CLOSE,
+  AUTOLINK_OPEN_CHECK,
 
   IN_FALLBACK,
 
@@ -3240,6 +3241,36 @@ static bool parse_square_bracket_span_text_close(Scanner *s, TSLexer *lexer) {
   return true;
 }
 
+// Zero-width gate that stops an autolink early if there's no `>` that closes
+// the `<` before any whitespace, or if there's only punctuation in between.
+//
+// The content of an autolink may be any character. Without this gate the lexer
+// would try the content after every `<`, and prefer it as the longest match over
+// the text and the markup up to the next space. In `(p <0.05)` that would hide
+// the `)`, and in `<_a_ b` the emphasis.
+//
+// Djot only accepts a url or an email address, but here `<a>` is an autolink
+// too.
+static bool parse_autolink_open_check(TSLexer *lexer) {
+  bool only_punctuation = true;
+  while (!lexer->eof(lexer)) {
+    int32_t c = lexer->lookahead;
+    if (c == '>') {
+      lexer->result_symbol = AUTOLINK_OPEN_CHECK;
+      return !only_punctuation;
+    }
+    if (c == '<' || c == ' ' || ('\t' <= c && c <= '\r')) {
+      return false;
+    }
+    if (c > 127 || is_decimal(c) || is_lower_alpha(c) || is_upper_alpha(c)) {
+      only_punctuation = false;
+    }
+    // Not `advance`, which skips a carriage return.
+    lexer->advance(lexer, false);
+  }
+  return false;
+}
+
 // Set bracket start state by peeking ahead.
 // Blocks `(`/`{` fallback when a link/span will succeed instead.
 static void update_square_bracket_lookahead_states(Scanner *s, TSLexer *lexer,
@@ -3858,6 +3889,11 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
+  // Verbatim or the end of a span takes precedence right after a `<`.
+  if (valid_symbols[AUTOLINK_OPEN_CHECK] && parse_autolink_open_check(lexer)) {
+    return true;
+  }
+
   return false;
 }
 
@@ -4123,6 +4159,8 @@ static char *token_type_s(TokenType t) {
     return "BRACKETED_TEXT_OPEN_CHECK";
   case SQUARE_BRACKET_SPAN_TEXT_CLOSE:
     return "SQUARE_BRACKET_SPAN_TEXT_CLOSE";
+  case AUTOLINK_OPEN_CHECK:
+    return "AUTOLINK_OPEN_CHECK";
 
   case IN_FALLBACK:
     return "IN_FALLBACK";

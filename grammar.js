@@ -522,7 +522,7 @@ export default grammar({
 
     backslash_escape: (_) => /\\[^\r\n]/,
 
-    autolink: (_) => seq("<", /[^>\s]+/, ">"),
+    autolink: ($) => seq("<", $._autolink_open_check, /[^<>\s]+/, ">"),
 
     symbol: (_) => token(seq(":", /[\w\d_-]+/, ":")),
 
@@ -867,7 +867,6 @@ export default grammar({
 
         // Autolink
         "<",
-        seq("<", /[^>\s]+/),
 
         // Math
         "$$",
@@ -1093,6 +1092,9 @@ export default grammar({
 
     // Consumes the `]` in a bracketed text and decrements the bracket counter data.
     $._square_bracket_span_text_close,
+
+    // Zero-width gate that stops an autolink, if there's no `>` that closes it.
+    $._autolink_open_check,
 
     // A signaling token that's used to signal that a fallback token should be scanned,
     // and should never be output.
