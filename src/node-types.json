@@ -2033,11 +2033,6 @@
     }
   },
   {
-    "type": "reference_label",
-    "named": true,
-    "fields": {}
-  },
-  {
     "type": "section",
     "named": true,
     "fields": {
@@ -2757,6 +2752,10 @@
     "named": false
   },
   {
+    "type": "[^]",
+    "named": false
+  },
+  {
     "type": "]",
     "named": false
   },
@@ -2950,6 +2949,10 @@
   },
   {
     "type": "raw_inline_marker_end",
+    "named": true
+  },
+  {
+    "type": "reference_label",
     "named": true
   },
   {

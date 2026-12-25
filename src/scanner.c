@@ -115,6 +115,8 @@ typedef enum {
   ATTRIBUTE_OPEN_CHECK,
   SQUARE_BRACKET_SPAN_TEXT_CLOSE,
   AUTOLINK_BEGIN,
+  REFERENCE_LABEL,
+  TEXT_BRACKET_CHECK,
 
   IN_FALLBACK,
 
@@ -667,10 +669,13 @@ static bool is_eof_ahead(const TSLexer *lexer) {
                            ahead->source->eof(ahead->source));
 }
 
-// Begin a scan ahead where the lexer is. The lexer moves with it, so the end of
-// the token has to be marked before.
+// Begin a scan ahead where the lexer is, or go on with one. The parser's lexer moves
+// with it, so the end of the token has to be marked before.
 static TSLexer *look_ahead(Scanner *s, TSLexer *lexer) {
   LookAhead *ahead = &s->ahead;
+  if (lexer == &ahead->lexer) {
+    return lexer;
+  }
   ahead->source = lexer;
   ahead->next = 0;
   ahead->keeps_line = false;
@@ -1918,8 +1923,38 @@ static bool parse_heading_continuation(Scanner *s, TSLexer *lexer,
   return true;
 }
 
+// What a scan of a cell has to know of the text that it has passed.
+typedef struct {
+  // The number of backticks that began the open verbatim, or 0 if none is open.
+  uint8_t ticks;
+  // Does a backslash escape the next character? One in a verbatim escapes nothing.
+  bool is_escaped;
+} CellText;
+
+// Pass a character of a cell, or all backticks that follow each other.
+static void scan_cell_text(Scanner *s, TSLexer *lexer, CellText *text) {
+  if (lexer->lookahead == '`' && !text->is_escaped) {
+    uint8_t count = consume_chars(s, lexer, '`');
+    if (text->ticks == 0) {
+      text->ticks = count;
+    } else if (text->ticks == count) {
+      text->ticks = 0;
+    }
+    return;
+  }
+  text->is_escaped =
+      lexer->lookahead == '\\' && text->ticks == 0 && !text->is_escaped;
+  advance(s, lexer);
+}
+
+// Does a `|` that comes next end the cell? One in a verbatim or after a backslash
+// doesn't.
+static bool ends_cell(const TSLexer *lexer, const CellText *text) {
+  return lexer->lookahead == '|' && text->ticks == 0 && !text->is_escaped;
+}
+
 // Scan from after a `|` to the next `|` that ends a cell, or to the end of the
-// line. A `|` in a verbatim or after a backslash ends no cell.
+// line.
 //
 // `ends_row` says if the line up to here is a row: if its last character, other
 // than whitespace, is a `|` without a backslash right before it. The scan keeps
@@ -1940,34 +1975,19 @@ static TableCell scan_table_cell(Scanner *s, TSLexer *lexer, bool *ends_row) {
   consume_whitespace(s, lexer);
   is_separator &= lexer->lookahead == '|';
 
-  // The number of backticks that began the open verbatim, or 0 if none is open.
-  // A backslash in a verbatim escapes nothing.
-  uint8_t ticks = 0;
+  CellText text = {0};
   bool after_backslash = false;
-  bool is_escaped = false;
   while (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
-    if (lexer->lookahead == '`' && !is_escaped) {
-      uint8_t count = consume_chars(s, lexer, '`');
-      if (ticks == 0) {
-        ticks = count;
-      } else if (ticks == count) {
-        ticks = 0;
-      }
-      *ends_row = false;
-      after_backslash = false;
-      continue;
-    }
     if (lexer->lookahead == '|') {
       *ends_row = !after_backslash;
-      if (ticks == 0 && !is_escaped) {
+      if (ends_cell(lexer, &text)) {
         return is_separator ? CELL_SEPARATOR : CELL_PLAIN;
       }
     } else if (!check_inline_whitespace(lexer)) {
       *ends_row = false;
     }
     after_backslash = lexer->lookahead == '\\';
-    is_escaped = after_backslash && ticks == 0 && !is_escaped;
-    advance(s, lexer);
+    scan_cell_text(s, lexer, &text);
   }
   return CELL_UNENDED;
 }
@@ -3078,6 +3098,30 @@ static void pass_raw_format(Scanner *s, TSLexer *lexer) {
   }
 }
 
+// Scan the label of a reference to a footnote, from after its `[^` to before its `]`.
+// The label ends at the first `]` of its line. It has no markup, so a `]` ends it
+// after a backslash and between backticks too. Returns false if the `[^` is text: a
+// label isn't empty and has no `[`, and a `^}` is one mark.
+//
+// In a row of a table, the label is in one cell. The scan of the row takes backticks
+// in it for a verbatim, which may go on after the `]`. Then the `[^` is text too.
+static bool scan_reference_label(Scanner *s, TSLexer *lexer) {
+  if (lexer->lookahead == ']' || lexer->lookahead == '}') {
+    return false;
+  }
+  const Block *block = peek_block(s);
+  const bool in_row = block && block->type == TABLE_ROW;
+  CellText text = {0};
+  while (lexer->lookahead != ']') {
+    if (lexer->lookahead == '[' || lexer->lookahead == '\n' ||
+        lexer->eof(lexer) || (in_row && ends_cell(lexer, &text))) {
+      return false;
+    }
+    scan_cell_text(s, lexer, &text);
+  }
+  return !in_row || text.ticks == 0;
+}
+
 // Do the brackets that the scanner has just passed begin a span? An attribute that
 // isn't empty has to follow, and one that is empty may come before it.
 static bool scan_span_attribute(Scanner *s, TSLexer *lexer) {
@@ -3207,21 +3251,27 @@ static Opening scan_opening(Scanner *s, TSLexer *lexer, InlineType type,
         return unknown;
       }
       continue;
+    case '!':
+      advance(s, lexer);
+      if (lexer->lookahead == '[') {
+        // The grammar has one token for `![`, so a `^` after it begins no reference.
+        advance(s, lexer);
+        open[count++] = ']';
+      }
+      continue;
     case '[':
       advance(s, lexer);
       if (lexer->lookahead == '^') {
-        // The label of a reference to a footnote has no markers.
-        do {
-          advance(s, lexer);
-        } while (lexer->lookahead == '_' || lexer->lookahead == '-' ||
-                 is_ascii_alnum(lexer->lookahead));
-        if (lexer->lookahead == ']') {
+        // It may begin a reference to a footnote, whose label has no markup. The
+        // grammar has one token for `[^]`.
+        advance(s, lexer);
+        uint32_t label = keep_line(&s->ahead);
+        if (lexer->lookahead == ']' || scan_reference_label(s, lexer)) {
+          s->ahead.keeps_line = false;
           advance(s, lexer);
           continue;
         }
-        if (!is_bracket) {
-          return unknown;
-        }
+        go_back(&s->ahead, label);
       }
       open[count++] = ']';
       continue;
@@ -3383,6 +3433,35 @@ static bool parse_bracket_open_check(Scanner *s, TSLexer *lexer,
   }
   lexer->result_symbol = IN_FALLBACK;
   return valid_symbols[IN_FALLBACK];
+}
+
+// Parse what follows a `[^`: the label of a reference to a footnote, or a zero-width
+// gate like that of `parse_bracket_open_check`, which says if the bracket begins the
+// text of a link or is text.
+static bool parse_reference_label(Scanner *s, TSLexer *lexer,
+                                  const bool *valid_symbols) {
+  TSLexer *ahead = look_ahead(s, lexer);
+  if (valid_symbols[REFERENCE_LABEL]) {
+    uint32_t label = keep_line(&s->ahead);
+    if (scan_reference_label(s, ahead)) {
+      lexer->mark_end(lexer);
+      lexer->result_symbol = REFERENCE_LABEL;
+      return true;
+    }
+    go_back(&s->ahead, label);
+  }
+  const Opening opening = check_opening(s, ahead, SQUARE_BRACKET_SPAN, false);
+  if (opening == OPENS_ELEMENT && valid_symbols[BRACKETED_TEXT_OPEN_CHECK]) {
+    lexer->result_symbol = BRACKETED_TEXT_OPEN_CHECK;
+    return true;
+  }
+  if (opening != OPENS_NOTHING && !inline_stack_full(s)) {
+    push_inline(s, BRACKET_PAIR, 0);
+  }
+  lexer->result_symbol = TEXT_BRACKET_CHECK;
+  // After an edit, the parser may reuse the `[^` of a reference, and only a label is
+  // valid then.
+  return valid_symbols[TEXT_BRACKET_CHECK];
 }
 
 // Zero-width gate at the `{` of an attribute that follows another one, as in
@@ -3710,6 +3789,11 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     forget_closers(s);
     lexer->result_symbol = ERROR;
     return true;
+  }
+
+  // Right after a `[^`, nothing else may come.
+  if (valid_symbols[REFERENCE_LABEL] || valid_symbols[TEXT_BRACKET_CHECK]) {
+    return parse_reference_label(s, lexer, valid_symbols);
   }
 
   if (is_newline && valid_symbols[COMMENT_NEWLINE] &&
@@ -4305,6 +4389,10 @@ static char *token_type_s(TokenType t) {
     return "SQUARE_BRACKET_SPAN_TEXT_CLOSE";
   case AUTOLINK_BEGIN:
     return "AUTOLINK_BEGIN";
+  case REFERENCE_LABEL:
+    return "REFERENCE_LABEL";
+  case TEXT_BRACKET_CHECK:
+    return "TEXT_BRACKET_CHECK";
 
   case IN_FALLBACK:
     return "IN_FALLBACK";

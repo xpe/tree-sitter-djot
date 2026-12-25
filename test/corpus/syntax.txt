@@ -13668,6 +13668,148 @@ Footnote reference: precedence, prefer footnote
       (footnote_marker_end))))
 
 ===============================================================================
+Footnote reference: a label with spaces and marks
+===============================================================================
+x[^my note] y
+
+x[^a*b] c*
+
+*x[^a*b]*
+
+[x[^a b]](u)
+
+x[^a\] b
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (footnote_reference
+      (footnote_marker_begin)
+      (reference_label)
+      (footnote_marker_end)))
+  (paragraph
+    (footnote_reference
+      (footnote_marker_begin)
+      (reference_label)
+      (footnote_marker_end)))
+  (paragraph
+    (strong
+      (strong_begin)
+      (content
+        (footnote_reference
+          (footnote_marker_begin)
+          (reference_label)
+          (footnote_marker_end)))
+      (strong_end)))
+  (paragraph
+    (inline_link
+      (link_text
+        (footnote_reference
+          (footnote_marker_begin)
+          (reference_label)
+          (footnote_marker_end)))
+      (inline_link_destination)))
+  (paragraph
+    (footnote_reference
+      (footnote_marker_begin)
+      (reference_label)
+      (footnote_marker_end))))
+
+===============================================================================
+Footnote reference: without a label on its line, the bracket is text
+===============================================================================
+x[^a [b](u)
+
+x[^a
+b] c
+
+[*a [^b
+c* d](u)
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_link
+      (link_text)
+      (inline_link_destination)))
+  (paragraph)
+  (paragraph
+    (inline_link
+      (link_text
+        (strong
+          (strong_begin)
+          (content)
+          (strong_end)))
+      (inline_link_destination))))
+
+===============================================================================
+Footnote reference: a label ends in its cell
+===============================================================================
+| x[^a b] | c |
+| x[^a | b] |
+
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell
+        (footnote_reference
+          (footnote_marker_begin)
+          (reference_label)
+          (footnote_marker_end)))
+      (table_cell))
+    (table_row
+      (table_cell)
+      (table_cell))))
+
+===============================================================================
+Footnote reference: none right after brackets in text
+===============================================================================
+*[a][^b* c]
+
+[a](u)[^b c]
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end)))
+  (paragraph
+    (inline_link
+      (link_text)
+      (inline_link_destination))
+    (footnote_reference
+      (footnote_marker_begin)
+      (reference_label)
+      (footnote_marker_end))))
+
+===============================================================================
+Footnote reference: none in a link whose text begins with a caret
+===============================================================================
+[^a [b] c](u)
+
+[^a
+b](u)
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_link
+      (link_text)
+      (inline_link_destination)))
+  (paragraph
+    (inline_link
+      (link_text)
+      (inline_link_destination))))
+
+===============================================================================
 Raw inline
 ===============================================================================
 `<? php echo 'yoyo' ?>`{=html}

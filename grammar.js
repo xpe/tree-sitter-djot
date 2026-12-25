@@ -13,7 +13,6 @@ export default grammar({
     [$.highlighted_begin, $._symbol_fallback],
     [$.insert_begin, $._symbol_fallback],
     [$.delete_begin, $._symbol_fallback],
-    [$.footnote_marker_begin, $._symbol_fallback],
     [$.inline_math, $.raw_inline, $._symbol_fallback],
     [$.link_text, $._symbol_fallback],
     [$._curly_bracket_span_begin, $._curly_bracket_span_fallback],
@@ -569,7 +568,8 @@ export default grammar({
                 prec.dynamic(ELEMENT_PRECEDENCE, $.subscript),
                 prec.dynamic(ELEMENT_PRECEDENCE, $.insert),
                 prec.dynamic(ELEMENT_PRECEDENCE, $.delete),
-                prec.dynamic(ELEMENT_PRECEDENCE, $.footnote_reference),
+                // The scanner has decided on a reference before its label.
+                $.footnote_reference,
                 prec.dynamic(ELEMENT_PRECEDENCE, $._image),
                 prec.dynamic(ELEMENT_PRECEDENCE, $._link),
                 $.autolink,
@@ -736,14 +736,10 @@ export default grammar({
     footnote_reference: ($) =>
       seq(
         $.footnote_marker_begin,
-        $._square_bracket_span_mark_begin,
         $.reference_label,
-        alias($._square_bracket_span_end, $.footnote_marker_end),
+        alias("]", $.footnote_marker_end),
       ),
     footnote_marker_begin: (_) => "[^",
-
-    reference_label: ($) => $._id,
-    _id: (_) => /[\w_-]+/,
 
     _image: ($) =>
       choice(
@@ -820,7 +816,8 @@ export default grammar({
 
     _bracketed_text_open: ($) =>
       seq(
-        $._bracketed_text_begin,
+        // The text may begin with a `^`, as in `[^a [b] c](u)`.
+        choice($._bracketed_text_begin, alias("[^", "[")),
         $._bracketed_text_open_check,
         $._square_bracket_span_mark_begin,
       ),
@@ -1004,7 +1001,9 @@ export default grammar({
         seq("{-", choice($._delete_mark_begin, $._in_fallback)),
 
         // Bracketed spans
-        seq("[^", choice($._square_bracket_span_mark_begin, $._in_fallback)),
+        seq("[^", $._text_bracket_check),
+        // The label of a reference isn't empty.
+        "[^]",
         seq("![", choice($._square_bracket_span_mark_begin, $._in_fallback)),
         seq("[", choice($._square_bracket_span_mark_begin, $._in_fallback)),
         seq("(", choice($._parens_span_mark_begin, $._in_fallback)),
@@ -1015,9 +1014,15 @@ export default grammar({
         "]",
         "}",
         ">",
-        // Balances the bracket count to allow nested links inside images
-        // for example.
-        alias($._square_bracket_span_text_close, "]"),
+        // The `]` of brackets in text, or empty ones, which may be a link's text too. A
+        // `[` right after them begins the label of a link or nothing, so a `[^` begins
+        // no reference there.
+        prec.right(
+          seq(
+            choice(alias($._square_bracket_span_text_close, "]"), "[]"),
+            optional(seq("[^", $._text_bracket_check)),
+          ),
+        ),
 
         // A `<` that begins no autolink.
         "<",
@@ -1025,9 +1030,6 @@ export default grammar({
         // Math
         "$$",
         "$",
-
-        // Empty link text
-        "[]",
       ),
 
     // A `{` in text. It branches from an inline attribute, which may follow any
@@ -1257,6 +1259,14 @@ export default grammar({
 
     // Consumes the `<` of an autolink, after a look at what's between it and the `>`.
     $._autolink_begin,
+
+    // The label of a reference to a footnote, which begins right after its `[^` and
+    // ends right before its `]`.
+    $.reference_label,
+
+    // Zero-width gate after a `[^` in text, which begins neither a reference to a
+    // footnote nor the text of a link.
+    $._text_bracket_check,
 
     // A signaling token that's used to signal that a fallback token should be scanned.
     // It's only output after a marker that the scanner has found to begin nothing.
