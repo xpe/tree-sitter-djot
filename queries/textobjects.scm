@@ -103,7 +103,10 @@
 
 ; Statements, extra outer definitions
 (link_reference_definition
-  (_) @statement.inner) @statement.outer
+  [
+    (link_label)
+    (link_destination)
+  ] @statement.inner) @statement.outer
 
 ; Footnote is a function, can't reuse that here.
 ; Use @statement.outer as a jump-to point.

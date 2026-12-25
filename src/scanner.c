@@ -175,7 +175,17 @@ typedef struct {
   // Can be indentation, number of opening/ending symbols, or number of cells in
   // a table row. A list has none, as the item above it has the indentation.
   uint8_t data;
+  // How much whitespace does a container take off each of its lines, in characters?
+  // For an item and a footnote, that up to the end of its marker, without the space
+  // after it, and for a div, that before its fence. It counts from what the
+  // containers around it take off. A block quote takes off its marker instead, and
+  // has 0, as the blocks that are no containers do.
+  uint8_t strip;
 } Block;
+
+// The `data` of a link reference definition, in its label and after it.
+static const uint8_t DEFINITION_LABEL = 0;
+static const uint8_t DEFINITION_ADDRESS = 1;
 
 typedef enum {
   VERBATIM,
@@ -297,6 +307,9 @@ typedef struct {
   TokenType list_marker;
   // The row of a table that the line is, and `ROW_NONE` for every other line.
   TableRow row;
+  // Does the line still begin with a space when the containers have taken off their
+  // whitespace? A tab is none.
+  bool begins_with_space;
   // Is the marker's number a single letter? One such as `i` counts as a Roman
   // number, but it also continues an alphabetic list.
   bool one_letter;
@@ -650,9 +663,11 @@ static uint8_t consume_chars(Scanner *s, TSLexer *lexer, char c) {
   return count;
 }
 
-static uint8_t consume_whitespace(Scanner *s, TSLexer *lexer) {
+// Skip at most `count` characters of whitespace, and return their columns.
+static uint8_t consume_some_whitespace(Scanner *s, TSLexer *lexer,
+                                       uint32_t count) {
   uint8_t indent = 0;
-  for (;;) {
+  for (; count > 0; --count) {
     if (lexer->lookahead == ' ') {
       advance(s, lexer);
       indent = add_columns(indent, 1);
@@ -668,8 +683,12 @@ static uint8_t consume_whitespace(Scanner *s, TSLexer *lexer) {
   return indent;
 }
 
+static uint8_t consume_whitespace(Scanner *s, TSLexer *lexer) {
+  return consume_some_whitespace(s, lexer, UINT32_MAX);
+}
+
 static void push_block(Scanner *s, BlockType type, uint8_t data) {
-  Block b = {type, data};
+  Block b = {type, data, 0};
   array_push(&s->open_blocks, b);
 }
 
@@ -679,10 +698,10 @@ static void push_inline(Scanner *s, InlineType type, uint8_t data) {
 }
 
 // True when opening one more inline span would make the serialized state
-// exceed the buffer (7 scalars + block count + 2 bytes per block + 2 per
+// exceed the buffer (7 scalars + block count + 3 bytes per block + 2 per
 // inline). Such depth can't be a valid document, so callers fall back to text.
 static bool inline_stack_full(const Scanner *s) {
-  size_t needed = 8 + 2 * s->open_blocks.size + 2 * (s->open_inline.size + 1);
+  size_t needed = 8 + 3 * s->open_blocks.size + 2 * (s->open_inline.size + 1);
   return needed > TREE_SITTER_SERIALIZATION_BUFFER_SIZE;
 }
 
@@ -749,8 +768,9 @@ static bool disallow_newline(Block *top) {
 
   switch (top->type) {
   case TABLE_ROW:
-  case LINK_REF_DEF:
     return true;
+  case LINK_REF_DEF:
+    return top->data == DEFINITION_LABEL;
   default:
     return false;
   }
@@ -770,6 +790,32 @@ static Block *find_block(Scanner *s, BlockType type) {
 static uint8_t open_block_quotes(Scanner *s) {
   Block *innermost = find_block(s, BLOCK_QUOTE);
   return innermost ? innermost->data : 0;
+}
+
+// How much whitespace do the open blocks from the one at `from` on take off a line
+// that has none of their `>`?
+static uint8_t count_stripped(const Scanner *s, size_t from) {
+  uint8_t stripped = 0;
+  for (; from < s->open_blocks.size; ++from) {
+    stripped = add_columns(stripped, array_get(&s->open_blocks, from)->strip);
+  }
+  return stripped;
+}
+
+// Open a container whose marker is at the column `s->indent`. It takes the
+// whitespace before its marker off its lines, and `width` more.
+static void push_container(Scanner *s, BlockType type, uint8_t data,
+                           uint32_t width) {
+  // The column counts from the innermost block quote.
+  size_t from = s->open_blocks.size;
+  while (from > 0 &&
+         array_get(&s->open_blocks, from - 1)->type != BLOCK_QUOTE) {
+    --from;
+  }
+  uint8_t stripped = count_stripped(s, from);
+  uint8_t indent = s->indent > stripped ? s->indent - stripped : 0;
+  push_block(s, type, data);
+  peek_block(s)->strip = add_columns(indent, width);
 }
 
 static Block *find_list(Scanner *s) {
@@ -1413,14 +1459,15 @@ static bool may_begin_item(Scanner *s) {
   return s->indent < UINT8_MAX && may_begin_container(s);
 }
 
-// Begin an item of a list, whose marker takes up `width` columns with the
-// whitespace after it. A list at the top is between two items, so the item
-// continues it. Otherwise the item begins a list, which may be inside an open item.
+// Begin an item of a list, whose marker takes up `width` columns, and the whitespace
+// after it `spaces`. A list at the top is between two items, so the item continues
+// it. Otherwise the item begins a list, which may be inside an open item.
 //
 // The marker of every container takes in all the whitespace after it, or a token
 // right after the marker does. So the scans for the block that the rest of the line
 // begins read its first mark, and `s->indent` is the column of that mark.
-static void begin_item(Scanner *s, BlockType type, uint32_t width) {
+static void begin_item(Scanner *s, BlockType type, uint32_t width,
+                       uint8_t spaces) {
   Block *top = peek_block(s);
   if (top && is_list(top->type)) {
     top->type = type;
@@ -1428,8 +1475,8 @@ static void begin_item(Scanner *s, BlockType type, uint32_t width) {
     push_block(s, type, 0);
   }
   // An item takes the lines that are indented more than its marker.
-  push_block(s, LIST_ITEM, s->indent + 1);
-  s->indent = add_columns(s->indent, width);
+  push_container(s, LIST_ITEM, s->indent + 1, width);
+  s->indent = add_columns(s->indent, width + spaces);
 }
 
 static bool handle_ordered_list_marker(Scanner *s, TSLexer *lexer,
@@ -1437,8 +1484,8 @@ static bool handle_ordered_list_marker(Scanner *s, TSLexer *lexer,
                                        TokenType marker) {
   if (marker != IGNORED && valid_symbols[marker] && may_begin_item(s)) {
     uint32_t width = s->advanced;
-    width += consume_whitespace(s, lexer);
-    begin_item(s, list_marker_to_block(marker), width);
+    begin_item(s, list_marker_to_block(marker), width,
+               consume_whitespace(s, lexer));
     lexer->result_symbol = marker;
     lexer->mark_end(lexer);
     return true;
@@ -1482,14 +1529,14 @@ static bool parse_list_marker_or_thematic_break(
       (valid_symbols[marker_type] || valid_symbols[LIST_MARKER_TASK_BEGIN]) &&
       may_begin_item(s) && (lexer->lookahead == ' ' || lexer->eof(lexer));
   // The scans below look further ahead than the end of a list's marker.
-  uint32_t width = 1 + consume_whitespace(s, lexer);
+  uint8_t spaces = consume_whitespace(s, lexer);
   lexer->mark_end(lexer);
 
   if (lexer->lookahead == '[') {
     // The box of a task has tokens of its own, and comes after a single space.
     if (can_be_list_marker && valid_symbols[LIST_MARKER_TASK_BEGIN] &&
-        width == 2 && scan_task_list_marker(s, lexer)) {
-      begin_item(s, LIST_TASK, 5 + consume_whitespace(s, lexer));
+        spaces == 1 && scan_task_list_marker(s, lexer)) {
+      begin_item(s, LIST_TASK, 5, consume_whitespace(s, lexer));
       lexer->result_symbol = LIST_MARKER_TASK_BEGIN;
       return true;
     }
@@ -1502,7 +1549,7 @@ static bool parse_list_marker_or_thematic_break(
   }
 
   if (can_be_list_marker && valid_symbols[marker_type]) {
-    begin_item(s, list_type, width);
+    begin_item(s, list_type, 1, spaces);
     lexer->result_symbol = marker_type;
     return true;
   }
@@ -1577,7 +1624,7 @@ static bool parse_ref_def_begin(Scanner *s, TSLexer *lexer,
     return false;
   }
 
-  push_block(s, LINK_REF_DEF, 0);
+  push_block(s, LINK_REF_DEF, DEFINITION_LABEL);
   lexer->result_symbol = LINK_REF_DEF_MARK_BEGIN;
   return true;
 }
@@ -1596,7 +1643,7 @@ static bool parse_link_ref_def_label_end(Scanner *s, TSLexer *lexer) {
     return false;
   }
 
-  remove_block(s);
+  top->data = DEFINITION_ADDRESS;
   lexer->result_symbol = LINK_REF_DEF_LABEL_END;
   return true;
 }
@@ -1638,8 +1685,8 @@ static bool parse_footnote_begin(Scanner *s, TSLexer *lexer,
   }
 
   if (!valid_symbols[IN_FALLBACK]) {
-    push_block(s, FOOTNOTE, s->indent + 1);
     uint32_t width = s->advanced;
+    push_container(s, FOOTNOTE, s->indent + 1, width);
     s->indent = add_columns(s->indent, width + consume_whitespace(s, lexer));
   }
 
@@ -1722,7 +1769,7 @@ static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
   if (is_whitespace_or_end_next(lexer)) {
     // Found a `: ` or a `:` that ends its line, can only be a list.
     if (valid_symbols[LIST_MARKER_DEFINITION] && may_begin_item(s)) {
-      begin_item(s, LIST_DEFINITION, 1 + consume_whitespace(s, lexer));
+      begin_item(s, LIST_DEFINITION, 1, consume_whitespace(s, lexer));
       lexer->result_symbol = LIST_MARKER_DEFINITION;
       lexer->mark_end(lexer);
       return true;
@@ -1744,7 +1791,7 @@ static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
 
   // The gate below comes before this token, and has scanned the rest of the line.
   if (valid_symbols[DIV_BEGIN]) {
-    push_block(s, DIV, colons);
+    push_container(s, DIV, colons, 0);
     lexer->mark_end(lexer);
     lexer->result_symbol = DIV_BEGIN;
     return true;
@@ -2381,6 +2428,15 @@ static bool continues_list(const Block *list, const LineScan *line) {
                                 type == list->type + 2);
 }
 
+// Skip the whitespace that a line begins with, or that follows the `>` before the
+// open block at `from`, and return its columns.
+static uint8_t consume_line_indent(Scanner *s, TSLexer *lexer, size_t from,
+                                   LineScan *line) {
+  uint8_t indent = consume_some_whitespace(s, lexer, count_stripped(s, from));
+  line->begins_with_space = lexer->lookahead == ' ';
+  return add_columns(indent, consume_whitespace(s, lexer));
+}
+
 // How many of the outermost `count` open blocks take the line that the lexer is at?
 //
 // The containers are asked outermost first. Each one that takes the line passes the
@@ -2398,13 +2454,16 @@ static bool continues_list(const Block *list, const LineScan *line) {
 // If an item ends, its list goes on only with a line that begins an item of the same
 // type.
 //
+// The address of a link reference definition takes every line that begins with a
+// space and isn't blank, also one that would begin another block.
+//
 // `marked` gets the number of blocks up to the innermost quote whose marker the line
 // has, and `line` says what comes after the markers.
 static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
                                        bool after_blank, size_t *marked,
                                        LineScan *line) {
   *marked = 0;
-  uint8_t indent = consume_whitespace(s, lexer);
+  uint8_t indent = consume_line_indent(s, lexer, 0, line);
   // An item around an open block quote hasn't taken a blank line: it had the `>`.
   size_t quotes = 0;
   bool any_container = false;
@@ -2433,7 +2492,7 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
     case BLOCK_QUOTE:
       if (line->start == START_BLOCK_QUOTE) {
         *marked = i + 1;
-        indent = consume_whitespace(s, lexer);
+        indent = consume_line_indent(s, lexer, i + 1, line);
         line->start = scan_block_start(s, lexer, indent, line);
       } else if (line->start != START_PARAGRAPH) {
         return i;
@@ -2460,6 +2519,11 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
       // A heading takes only a line that would by itself be a paragraph, or a
       // heading of the same level.
       if (line->start != START_PARAGRAPH && line->heading_level != b->data) {
+        return i;
+      }
+      break;
+    case LINK_REF_DEF:
+      if (line->start == START_BLANK || !line->begins_with_space) {
         return i;
       }
       break;
@@ -3571,9 +3635,13 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     }
   }
   // Where a block may begin, a newline takes in the spaces before it, as after the
-  // marker of an item. So they begin no paragraph. Before text, the spaces are a
-  // token of their own, and no token of this scanner begins with them.
-  if (!at_line_start && valid_symbols[NEWLINE] &&
+  // marker of an item. So they begin no paragraph. In a definition, they are no part
+  // of its address. Before text, the spaces are a token of their own, and no token of
+  // this scanner begins with them.
+  bool in_address = top && top->type == LINK_REF_DEF &&
+                    top->data == DEFINITION_ADDRESS &&
+                    valid_symbols[EOF_OR_NEWLINE];
+  if (!at_line_start && (valid_symbols[NEWLINE] || in_address) &&
       check_inline_whitespace(lexer)) {
     return scan_rest_is_blank(s, lexer) &&
            parse_newline(s, lexer, valid_symbols, false);
@@ -3875,6 +3943,7 @@ unsigned tree_sitter_djot_external_scanner_serialize(void *payload,
     Block *b = array_get(&s->open_blocks, i);
     buffer[size++] = (char)b->type;
     buffer[size++] = (char)b->data;
+    buffer[size++] = (char)b->strip;
   }
 
   for (size_t i = 0; i < s->open_inline.size; ++i) {
@@ -3906,6 +3975,7 @@ void tree_sitter_djot_external_scanner_deserialize(void *payload,
       BlockType type = (BlockType)buffer[size++];
       uint8_t level = (uint8_t)buffer[size++];
       push_block(s, type, level);
+      peek_block(s)->strip = (uint8_t)buffer[size++];
     }
     while (size < length) {
       InlineType type = (InlineType)buffer[size++];

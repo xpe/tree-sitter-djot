@@ -1920,24 +1920,24 @@
               "type": "SEQ",
               "members": [
                 {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_link_destination_newline"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                },
+                {
                   "type": "FIELD",
                   "name": "destination",
                   "content": {
                     "type": "SYMBOL",
                     "name": "link_destination"
                   }
-                },
-                {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "SYMBOL",
-                      "name": "_whitespace1"
-                    },
-                    {
-                      "type": "BLANK"
-                    }
-                  ]
                 }
               ]
             },
@@ -1949,12 +1949,74 @@
         {
           "type": "SYMBOL",
           "name": "_eof_or_newline"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_block_close"
         }
       ]
     },
     "link_destination": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_link_destination_line"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_link_destination_newline"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_link_destination_line"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "_link_destination_line": {
       "type": "PATTERN",
       "value": "\\S([^\\n]*\\S)?"
+    },
+    "_link_destination_newline": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_newline_inline"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_block_quote_prefix"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_whitespace1"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        }
+      ]
     },
     "block_attribute": {
       "type": "SEQ",

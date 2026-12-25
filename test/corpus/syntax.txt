@@ -2528,6 +2528,228 @@ Link reference definition: a destination with spaces
     (link_destination)))
 
 ================================================================================
+Link reference definition: a destination over several lines
+================================================================================
+[a]: http://b.c/
+  d e
+ f
+g
+
+[h]:
+  i  
+  j
+
+    k
+
+--------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (paragraph)
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (paragraph))
+
+================================================================================
+Link reference definition: a line of the destination that would begin another block
+================================================================================
+[a]: b
+  - c
+ > d
+  # e
+ [f]: g
+- h
+
+--------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+================================================================================
+Link reference definition: a destination ends at a line that begins with a tab
+================================================================================
+[a]: b
+ c
+	d
+
+--------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_label)
+    (link_destination))
+  (paragraph))
+
+================================================================================
+Link reference definition: a destination over several lines in a list item
+================================================================================
+- [a]: b
+  c
+ d
+
+1. [e]: f
+   g
+  h
+
+- [ ] [i]: j
+      k
+     l
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (link_reference_definition
+          (link_label)
+          (link_destination))
+        (paragraph))))
+  (list
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (link_reference_definition
+          (link_label)
+          (link_destination))
+        (paragraph))))
+  (list
+    (list_item
+      (list_marker_task
+        (unchecked))
+      (list_item_content
+        (link_reference_definition
+          (link_label)
+          (link_destination))
+        (paragraph)))))
+
+================================================================================
+Link reference definition: a destination over several lines in a block quote
+================================================================================
+> [a]: b
+>   c
+  d
+> e
+
+> [f]:
+>   g
+
+- > [h]: i
+  j
+ k
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (link_reference_definition
+        (link_label)
+        (link_destination
+          (block_quote_marker)))
+      (block_quote_marker)
+      (paragraph)))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (link_reference_definition
+        (link_label)
+        (block_quote_marker)
+        (link_destination))))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (block_quote
+          (block_quote_marker)
+          (content
+            (link_reference_definition
+              (link_label)
+              (link_destination))
+            (paragraph)))))))
+
+================================================================================
+Link reference definition: a destination over several lines in a footnote and a div
+================================================================================
+[^a]: [b]: c
+      d
+     e
+
+- f
+
+  ::: g
+
+  [h]: i
+   j
+  k
+  :::
+
+--------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (link_reference_definition
+        (link_label)
+        (link_destination))
+      (paragraph)))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)
+        (div
+          (div_marker_begin)
+          (class_name)
+          (content
+            (link_reference_definition
+              (link_label)
+              (link_destination))
+            (paragraph))
+          (div_marker_end))))))
+
+================================================================================
+Link reference definition: in an item indented less than the marker around it
+================================================================================
+1. a
+
+ - [b]: c
+    d
+   e
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (paragraph)
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (link_reference_definition
+                (link_label)
+                (link_destination))
+              (paragraph))))))))
+
+================================================================================
 Link reference definition: with indentation
 ================================================================================
  [a]: b

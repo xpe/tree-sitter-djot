@@ -417,14 +417,29 @@ export default grammar({
         optional($._whitespace1),
         optional(
           seq(
+            // The first line may be empty.
+            optional($._link_destination_newline),
             field("destination", $.link_destination),
-            optional($._whitespace1),
           ),
         ),
+        // Takes in the spaces before it.
         $._eof_or_newline,
+        $._block_close,
       ),
-    // The rest of the line, which may have spaces too.
-    link_destination: (_) => /\S([^\n]*\S)?/,
+    // Its lines may have spaces too. It goes on over the lines below that begin with
+    // a space, also where such a line would begin another block.
+    link_destination: ($) =>
+      seq(
+        $._link_destination_line,
+        repeat(seq($._link_destination_newline, $._link_destination_line)),
+      ),
+    _link_destination_line: (_) => /\S([^\n]*\S)?/,
+    _link_destination_newline: ($) =>
+      seq(
+        $._newline_inline,
+        optional($._block_quote_prefix),
+        optional($._whitespace1),
+      ),
 
     block_attribute: ($) =>
       seq(
@@ -1045,7 +1060,8 @@ export default grammar({
     $._eof_or_newline,
     // `_newline` is a regular newline, and is used to end paragraphs and other blocks.
     $._newline,
-    // `_newline_inline` is a newline that's only valid inside an inline context.
+    // `_newline_inline` is a newline that's only valid inside an inline context, and
+    // between the lines of a definition's destination.
     // It contains logic on when to terminate a paragraph.
     // When a paragraph should be closed, `_newline_inline` will not be valid,
     // so `_newline` will have to be used, which is only valid at the end of a paragraph.
