@@ -913,7 +913,7 @@ export default grammar({
           "begin_marker",
           alias($._verbatim_begin, $.raw_inline_marker_begin),
         ),
-        field("content", alias($._verbatim_content, $.content)),
+        field("content", alias($._verbatim_text, $.content)),
         field("end_marker", alias($._verbatim_end, $.raw_inline_marker_end)),
         field("attribute", $.raw_inline_attribute),
       ),
@@ -925,7 +925,7 @@ export default grammar({
       seq(
         field("math_marker", alias(choice("$$", "$"), $.math_marker)),
         field("begin_marker", alias($._verbatim_begin, $.math_marker_begin)),
-        field("content", alias($._verbatim_content, $.content)),
+        field("content", alias($._verbatim_text, $.content)),
         field("end_marker", alias($._verbatim_end, $.math_marker_end)),
       ),
     verbatim: ($) =>
@@ -934,9 +934,11 @@ export default grammar({
           "begin_marker",
           alias($._verbatim_begin, $.verbatim_marker_begin),
         ),
-        field("content", alias($._verbatim_content, $.content)),
+        field("content", alias($._verbatim_text, $.content)),
         field("end_marker", alias($._verbatim_end, $.verbatim_marker_end)),
       ),
+    // The scanner emits a token for each line of the content.
+    _verbatim_text: ($) => repeat1($._verbatim_content),
 
     // These exists to explicit trigger an LR collision with existing
     // prefixes. A collision isn't detected with a string and the

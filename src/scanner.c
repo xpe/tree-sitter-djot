@@ -239,6 +239,9 @@ typedef enum {
 // begins nothing says nothing about the span.
 static const uint8_t SPAN_IS_DECIDED = UINT8_MAX;
 
+// The `data` of a verbatim that no backticks end, at the end of its paragraph.
+static const uint8_t VERBATIM_ENDS_WITH_PARAGRAPH = 0;
+
 // How the line begins that the next token is on.
 //
 // `get_column` walks from the start of the line, unless the lexer still knows
@@ -298,6 +301,28 @@ typedef struct {
   bool one_letter;
 } LineScan;
 
+// The lexer of a scan ahead. It reads the parser's lexer, and can go back to
+// the start of a line.
+//
+// The open blocks look at the start of each line to say which of them take it,
+// and they read a line such as `| *a* |` whole. The scan has to read the same
+// characters after that, and the parser's lexer can't go back, so this one
+// keeps them.
+//
+// A scan ahead marks the end of no token and asks for no column, so this lexer
+// has no functions for that.
+typedef struct {
+  TSLexer lexer;
+  TSLexer *source;
+  // The characters since the start of the line.
+  Array(int32_t) line;
+  // Which of them comes next? If there is none, the next one is that of
+  // `source`.
+  uint32_t next;
+  // Does it keep the characters that `source` passes?
+  bool keeps_line;
+} LookAhead;
+
 typedef struct {
   // Open blocks is a stack of the blocks that haven't been closed.
   // Used to match closing markers or for implicitly closing blocks.
@@ -335,6 +360,9 @@ typedef struct {
   // How many characters this scan has advanced past, after the line's
   // indentation. It isn't kept between scans.
   uint32_t advanced;
+
+  // The lexer of a scan ahead, see `look_ahead`. It isn't kept between scans.
+  LookAhead ahead;
 } Scanner;
 
 // Set when the previous scanner call emitted `NON_WHITESPACE_CHECK`.
@@ -365,9 +393,9 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
 static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                    LineScan *line);
 static bool scan_next_line(Scanner *s, TSLexer *lexer);
+static bool paragraph_goes_on(Scanner *s, TSLexer *lexer);
 static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
 static bool scan_rest_of_thematic_break(Scanner *s, TSLexer *lexer);
-static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
 
 #ifdef DJOT_SCANNER_DEBUG
 static char *block_type_s(BlockType t);
@@ -503,6 +531,44 @@ static void advance(Scanner *s, TSLexer *lexer) {
   if (!newline && lexer->lookahead == '\r') {
     lexer->advance(lexer, false);
   }
+}
+
+// Show a scan ahead the character that comes next.
+static void show_lookahead(LookAhead *ahead) {
+  ahead->lexer.lookahead = ahead->next < ahead->line.size
+                               ? *array_get(&ahead->line, ahead->next)
+                               : ahead->source->lookahead;
+}
+
+static void advance_ahead(TSLexer *lexer, bool skip) {
+  LookAhead *ahead = (LookAhead *)lexer;
+  if (ahead->next < ahead->line.size) {
+    ++ahead->next;
+  } else {
+    if (ahead->keeps_line && !ahead->source->eof(ahead->source)) {
+      array_push(&ahead->line, ahead->source->lookahead);
+      ++ahead->next;
+    }
+    ahead->source->advance(ahead->source, skip);
+  }
+  show_lookahead(ahead);
+}
+
+static bool is_eof_ahead(const TSLexer *lexer) {
+  const LookAhead *ahead = (const LookAhead *)lexer;
+  return ahead->next == ahead->line.size && ahead->source->eof(ahead->source);
+}
+
+// Begin a scan ahead where the lexer is. The lexer moves with it, so the end of
+// the token has to be marked before.
+static TSLexer *look_ahead(Scanner *s, TSLexer *lexer) {
+  LookAhead *ahead = &s->ahead;
+  ahead->source = lexer;
+  ahead->next = 0;
+  ahead->keeps_line = false;
+  array_clear(&ahead->line);
+  show_lookahead(ahead);
+  return &ahead->lexer;
 }
 
 static bool is_whitespace_or_end_next(TSLexer *lexer) {
@@ -648,6 +714,16 @@ static bool has_open_element(Scanner *s) {
   return s->open_inline.size > 0;
 }
 
+// Is an element open? A pair of brackets in text is none.
+static bool in_element(const Scanner *s) {
+  for (size_t i = 0; i < s->open_inline.size; ++i) {
+    if (array_get(&s->open_inline, i)->type != BRACKET_PAIR) {
+      return true;
+    }
+  }
+  return false;
+}
+
 static bool disallow_newline(Block *top) {
   if (!top)
     return false;
@@ -675,16 +751,6 @@ static Block *find_block(Scanner *s, BlockType type) {
 static uint8_t open_block_quotes(Scanner *s) {
   Block *innermost = find_block(s, BLOCK_QUOTE);
   return innermost ? innermost->data : 0;
-}
-
-// Is a block open that can end a paragraph at a line that isn't blank?
-static bool in_container(Scanner *s) {
-  for (size_t i = 0; i < s->open_blocks.size; ++i) {
-    if (array_get(&s->open_blocks, i)->type != SECTION) {
-      return true;
-    }
-  }
-  return false;
 }
 
 static Block *find_list(Scanner *s) {
@@ -784,76 +850,49 @@ static bool parse_item_continuation(TSLexer *lexer, const bool *valid_symbols) {
   return true;
 }
 
-// Try to close an open verbatim implicitly
-// (should happen on a newline).
-static bool try_implicit_close_verbatim(Scanner *s, TSLexer *lexer) {
+// Parse the content of a verbatim up to the end of a line, or up to the
+// backticks that end it. The next line is a token of its own, which begins with
+// the newline.
+//
+// Each token looks at the line below it. If the paragraph doesn't go on there,
+// the verbatim ends with it, without backticks. A longer token would have to
+// end where the lexer was before a look at a line, and the lexer can't go back.
+static bool parse_verbatim_content(Scanner *s, TSLexer *lexer,
+                                   const bool *valid_symbols) {
   Inline *top = peek_inline(s);
   if (!top || top->type != VERBATIM) {
     return false;
   }
-  if (top->data > 0) {
-    remove_inline(s);
-    lexer->result_symbol = VERBATIM_END;
-    return true;
-  } else {
-    return false;
-  }
-}
-
-// Parsing verbatim content is also responsible for parsing VERBATIM_END.
-static bool parse_verbatim_content(Scanner *s, TSLexer *lexer) {
-  Inline *top = peek_inline(s);
-  if (!top || top->type != VERBATIM) {
-    return false;
-  }
-
-  // Does the content end at the start of a later line than it begins on?
-  bool at_line_start = false;
-
-  while (!lexer->eof(lexer)) {
+  // Only after a token of the content, which may be empty.
+  if (valid_symbols[VERBATIM_END]) {
+    if (top->data == VERBATIM_ENDS_WITH_PARAGRAPH || lexer->eof(lexer)) {
+      remove_inline(s);
+      lexer->result_symbol = VERBATIM_END;
+      return true;
+    }
     if (lexer->lookahead == '\n') {
-      // We should only end verbatim if the paragraph is ended by a
-      // blankline.
-
-      // Advance over the first newline.
-      advance(s, lexer);
-      // Remove any whitespace on the next line.
-      uint8_t whitespace = consume_whitespace(s, lexer);
-      if (lexer->eof(lexer) || lexer->lookahead == '\n') {
-        // Found a blankline, meaning the paragraph containing the varbatim
-        // should be closed. So now we can close the verbatim.
-        break;
-      } else {
-        // No blankline, continue parsing.
-        lexer->mark_end(lexer);
-        at_line_start = whitespace == 0;
-      }
-    } else if (lexer->lookahead == '`') {
-      // If we find a `, we need to count them to see if we should stop.
-      uint8_t current = consume_chars(s, lexer, '`');
-      if (current == top->data) {
-        // We found a matching number of `, stop content parsing.
-        break;
-      } else {
-        // Found a number of ` that doesn't match the start,
-        // we should consume them.
-        lexer->mark_end(lexer);
-        at_line_start = false;
-      }
-    } else {
-      // Non-` token found, this we should consume.
       advance(s, lexer);
       lexer->mark_end(lexer);
-      at_line_start = false;
+      // For backticks that begin the line and end the verbatim.
+      set_line_start(s, LINE_BEGINS_WITH_TEXT);
     }
   }
-
-  if (at_line_start) {
-    set_line_start(s, LINE_BEGINS_WITH_TEXT);
-  }
-
-  // Scanned all the verbatim.
   lexer->result_symbol = VERBATIM_CONTENT;
+
+  while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
+    if (lexer->lookahead == '`') {
+      if (consume_chars(s, lexer, '`') == top->data) {
+        return true;
+      }
+    } else {
+      advance(s, lexer);
+    }
+    lexer->mark_end(lexer);
+  }
+  advance(s, lexer);
+  if (!paragraph_goes_on(s, lexer)) {
+    top->data = VERBATIM_ENDS_WITH_PARAGRAPH;
+  }
   return true;
 }
 
@@ -2115,10 +2154,11 @@ static bool parse_open_curly_bracket(Scanner *s, TSLexer *lexer,
   // Match indent to one past the `{`
   uint8_t indent = add_columns(s->indent, 1);
 
+  // An inline attribute ends with its paragraph, which only a scan ahead can see.
+  bool is_block = valid_symbols[BLOCK_ATTRIBUTE_BEGIN];
   AttributeScan attribute;
-  if (!scan_attribute(s, lexer,
-                      valid_symbols[BLOCK_ATTRIBUTE_BEGIN] ? &indent : NULL,
-                      &attribute)) {
+  if (!scan_attribute(s, is_block ? lexer : look_ahead(s, lexer),
+                      is_block ? &indent : NULL, &attribute)) {
     return false;
   }
   if (attribute.is_comment && valid_symbols[INLINE_COMMENT_BEGIN]) {
@@ -2376,6 +2416,20 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
   return count;
 }
 
+// Does the paragraph go on at the line that the lexer is at? It ends at a blank
+// line, and where a block around it ends.
+static bool paragraph_goes_on(Scanner *s, TSLexer *lexer) {
+  if (disallow_newline(peek_block(s))) {
+    return false;
+  }
+  size_t open = s->open_blocks.size;
+  size_t marked;
+  LineScan line;
+  return count_blocks_taking_line(s, lexer, open, s->blank_line, &marked,
+                                  &line) == open &&
+         line.start != START_BLANK && line.start != START_DIV_END;
+}
+
 // Is a list item or a footnote among these open blocks?
 static bool has_open_item(Scanner *s, size_t from, size_t to) {
   for (; from < to; ++from) {
@@ -2446,10 +2500,6 @@ static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
       parse_table_end_newline(s, lexer)) {
     return true;
   }
-  if (valid_symbols[VERBATIM_END] && try_implicit_close_verbatim(s, lexer)) {
-    return true;
-  }
-
   // Various different newline types share the `\n` consumption.
   if (!valid_symbols[NEWLINE] && !valid_symbols[NEWLINE_INLINE] &&
       !valid_symbols[EOF_OR_NEWLINE]) {
@@ -2472,11 +2522,12 @@ static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
   // newline may come there is no paragraph yet, as after the marker of a list item
   // whose first line is empty. The next line then begins a block of its own.
   //
-  // A heading has a token of its own for the lines that continue it.
+  // A heading has a token of its own for the lines that continue it, except
+  // inside an element.
   bool continues_paragraph =
       !blankline && s->blocks_to_close == 0 && start != START_BLANK &&
       start != START_DIV_END && !valid_symbols[NEWLINE] &&
-      !(top && top->type == HEADING);
+      !(top && top->type == HEADING && !in_element(s));
 
   // Prefer NEWLINE_INLINE for newlines in inline context.
   // When they're no longer accepted, this marks the end of a paragraph
@@ -2768,12 +2819,23 @@ static bool scan_span_end_marker(Scanner *s, TSLexer *lexer, InlineType type) {
   }
 }
 
-// Scan past the end of a line and the next one's indentation. Does the paragraph
-// go on there?
+// Scan ahead past the end of a line. Does the paragraph go on at the next one?
+// The scan then reads that line from its start, with the markers of block
+// quotes, which are text inside an element.
 static bool scan_next_line(Scanner *s, TSLexer *lexer) {
+  LookAhead *ahead = &s->ahead;
   advance(s, lexer);
-  consume_whitespace(s, lexer);
-  return !lexer->eof(lexer) && lexer->lookahead != '\n';
+  if (ahead->next == ahead->line.size) {
+    ahead->next = 0;
+    array_clear(&ahead->line);
+  }
+  uint32_t line_start = ahead->next;
+  ahead->keeps_line = true;
+  bool goes_on = paragraph_goes_on(s, lexer);
+  ahead->keeps_line = false;
+  ahead->next = line_start;
+  show_lookahead(ahead);
+  return goes_on;
 }
 
 // Which closing marker ends an open element? A marker that needs a `}` after it,
@@ -2852,6 +2914,7 @@ static bool scan_span_attribute(Scanner *s, TSLexer *lexer) {
 // that it doesn't know as text.
 static Opening scan_opening(Scanner *s, TSLexer *lexer, InlineType type,
                             bool is_image) {
+  lexer = look_ahead(s, lexer);
   const bool is_bracket = type == SQUARE_BRACKET_SPAN;
   const Opening unknown = is_bracket ? OPENS_NOTHING : OPENS_UNKNOWN;
   // What the marker begins if it begins no element.
@@ -2870,7 +2933,6 @@ static Opening scan_opening(Scanner *s, TSLexer *lexer, InlineType type,
 
   const Block *block = peek_block(s);
   const bool in_row = block && block->type == TABLE_ROW;
-  const bool sees_line_ends = is_bracket || !in_container(s);
   // Only a space, and an opening marker, may not come right before the marker
   // that ends an element such as a strong.
   bool after_space = false;
@@ -2905,16 +2967,13 @@ static Opening scan_opening(Scanner *s, TSLexer *lexer, InlineType type,
     size_t opening = 0;
     switch (c) {
     case '\n':
-      if (!sees_line_ends) {
-        return unknown;
-      }
       if (!scan_next_line(s, lexer)) {
         return text;
       }
       continue;
     case '`':
       if (!scan_verbatim_end(s, lexer, consume_chars(s, lexer, '`'))) {
-        return sees_line_ends ? text : unknown;
+        return text;
       }
       continue;
     case '|':
@@ -3099,7 +3158,7 @@ static bool parse_bracket_open_check(Scanner *s, TSLexer *lexer,
 static bool parse_attribute_open_check(Scanner *s, TSLexer *lexer) {
   // Not after spaces or marks that a scan above has skipped.
   if (s->advanced > 0 || (s->state & STATE_CONSUMED_INDENT_AT_SCAN_START) ||
-      !scan_span_attribute(s, lexer)) {
+      !scan_span_attribute(s, look_ahead(s, lexer))) {
     return false;
   }
   lexer->result_symbol = ATTRIBUTE_OPEN_CHECK;
@@ -3165,29 +3224,23 @@ static bool parse_autolink_begin(TSLexer *lexer) {
   return false;
 }
 
-// Look ahead within the current list paragraph, stopping at blank lines or
-// dedented content. The caller emits a zero-width gate without marking the
-// lookahead as part of the token.
-static bool scan_for_list_span_close(Scanner *s, TSLexer *lexer, char c) {
-  Block *list = find_list(s);
+// Is the closing marker of an element ahead in its paragraph?
+static bool scan_for_span_close(Scanner *s, TSLexer *lexer, char marker) {
+  lexer = look_ahead(s, lexer);
   while (!lexer->eof(lexer)) {
-    char ch = lexer->lookahead;
-    if (ch == '\n' || ch == '\r') {
-      advance(s, lexer);
-      uint8_t indent = consume_whitespace(s, lexer);
-      if (lexer->eof(lexer) || lexer->lookahead == '\n' ||
-          indent < list->data) {
+    if (lexer->lookahead == marker) {
+      return true;
+    }
+    if (lexer->lookahead == '\n') {
+      if (!scan_next_line(s, lexer)) {
         return false;
       }
       continue;
     }
-    if (ch == c) {
-      return true;
-    }
-    if (ch == '\\') {
+    if (lexer->lookahead == '\\') {
       advance(s, lexer);
-      if (lexer->eof(lexer)) {
-        return false;
+      if (lexer->lookahead == '\n') {
+        continue;
       }
     }
     advance(s, lexer);
@@ -3239,17 +3292,8 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
   // A `{` in text begins an attribute only if a whole one follows.
   AttributeScan attribute;
   if (inline_type == CURLY_BRACKET_SPAN && valid_symbols[IN_FALLBACK] &&
-      !scan_attribute(s, lexer, NULL, &attribute)) {
+      !scan_attribute(s, look_ahead(s, lexer), NULL, &attribute)) {
     token = IN_FALLBACK;
-  }
-  // Keep emphasis/strong lookahead inside the list paragraph so a shifted
-  // GLR parse cannot pair one item's closing marker with the next item's
-  // opening marker. Indented continuation lines remain eligible.
-  if (is_single_emphasis_or_strong(inline_type) &&
-      !valid_symbols[IN_FALLBACK] && find_list(s) != NULL) {
-    if (!scan_for_list_span_close(s, lexer, inline_marker(inline_type))) {
-      return false;
-    }
   }
   s->state &= ~STATE_AFTER_NON_WHITESPACE_CHECK;
   // If IN_FALLBACK is valid then it means we're processing the
@@ -3285,6 +3329,13 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
   } else {
     // Only the check above leaves the mark alone, and only for a span that ends.
     bool is_decided = has_check && !valid_symbols[SPAN_OPEN_CHECK];
+    // Where the check can't tell, the parser follows two readings. The one with
+    // an element ends here if nothing can close it.
+    if (!is_decided && is_single_emphasis_or_strong(inline_type) &&
+        find_list(s) &&
+        !scan_for_span_close(s, lexer, inline_marker(inline_type))) {
+      return false;
+    }
     lexer->result_symbol = token;
     push_inline(s, to_push, is_decided ? SPAN_IS_DECIDED : 0);
     return true;
@@ -3538,7 +3589,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
 
   // Verbatim content parsing is responsible for setting VERBATIM_END
   // for normal instances as well.
-  if (valid_symbols[VERBATIM_CONTENT] && parse_verbatim_content(s, lexer)) {
+  if (valid_symbols[VERBATIM_CONTENT] &&
+      parse_verbatim_content(s, lexer, valid_symbols)) {
     return true;
   }
 
@@ -3732,6 +3784,10 @@ void *tree_sitter_djot_external_scanner_create() {
   Scanner *s = (Scanner *)ts_malloc(sizeof(Scanner));
   array_init(&s->open_blocks);
   array_init(&s->open_inline);
+  s->ahead = (LookAhead){
+      .lexer = {.advance = advance_ahead, .eof = is_eof_ahead},
+  };
+  array_init(&s->ahead.line);
   reset(s);
   return s;
 }
@@ -3740,6 +3796,7 @@ void tree_sitter_djot_external_scanner_destroy(void *payload) {
   Scanner *s = (Scanner *)payload;
   array_delete(&s->open_blocks);
   array_delete(&s->open_inline);
+  array_delete(&s->ahead.line);
   ts_free(s);
 }
 

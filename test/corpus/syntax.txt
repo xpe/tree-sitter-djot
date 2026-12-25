@@ -9,6 +9,167 @@ Line
   (paragraph))
 
 ===============================================================================
+Verbatim: ends with the paragraph of a list item
+===============================================================================
+- a `b
+- c` d
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph
+          (verbatim
+            (verbatim_marker_begin)
+            (content)
+            (verbatim_marker_end)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph
+          (verbatim
+            (verbatim_marker_begin)
+            (content)
+            (verbatim_marker_end)))))))
+
+===============================================================================
+Verbatim: ends with the paragraph of a block quote
+===============================================================================
+> a `b
+# c` d
+
+-------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))))
+  (section
+    (heading
+      (marker)
+      (content
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end))))))
+
+===============================================================================
+Verbatim: ends at a blank line of a block quote
+===============================================================================
+> a `b
+>
+> c` d
+
+-------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))
+      (block_quote_marker)
+      (block_quote_marker)
+      (paragraph
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end))))))
+
+===============================================================================
+Verbatim: ends at the fence of a div
+===============================================================================
+::: x
+a `b
+:::
+c` d
+
+-------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (paragraph
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end))))
+    (div_marker_end))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))))
+
+===============================================================================
+Verbatim: ends with the term of a definition
+===============================================================================
+: a `b
+: c` d
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_definition)
+      (term
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end))))
+    (list_item
+      (list_marker_definition)
+      (term
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end))))))
+
+===============================================================================
+Verbatim: ends with the paragraph of a footnote
+===============================================================================
+[^n]: a `b
+[^m]: c` d
+
+-------------------------------------------------------------------------------
+
+(document
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))))
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (paragraph
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end))))))
+
+===============================================================================
 Paragraph: empty line
 ===============================================================================
 Line
@@ -696,6 +857,28 @@ Heading: ends in a block quote
         (marker)
         (content))))
   (thematic_break))
+
+===============================================================================
+Heading: a strong and a link go on over its lines
+===============================================================================
+# a *b
+# c* [d
+e](f)
+
+-------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content
+        (strong
+          (strong_begin)
+          (content)
+          (strong_end))
+        (inline_link
+          (link_text)
+          (inline_link_destination))))))
 
 ================================================================================
 Heading: goes on without the indentation of a list item or a footnote
@@ -9377,6 +9560,25 @@ Image: fallback
   (paragraph))
 
 ===============================================================================
+Image: doesn't go on in the next list item
+===============================================================================
+- ![a
+- b](c)
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
 Nested precedence: image with link, bait in destination
 ===============================================================================
 ![[a](bc)](a_b_c)
@@ -11115,6 +11317,44 @@ Link: inline only one newline
   (paragraph))
 
 ===============================================================================
+Link: doesn't go on in the next list item
+===============================================================================
+- [a
+- b](c)
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
+Link: doesn't go on after the fence of a div
+===============================================================================
+::: x
+[a
+:::
+b](c)
+
+-------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (paragraph))
+    (div_marker_end))
+  (paragraph))
+
+===============================================================================
 Link: inline precedence 1
 ===============================================================================
 [x *](y)*
@@ -11637,6 +11877,25 @@ a {% b %} c
 2:16 - 2:17             "%"
 2:17 - 2:18             "}"
 2:18 - 2:19         end_marker: strong_end `*`
+
+===============================================================================
+Inline attribute: a standalone comment doesn't go on in the next list item
+===============================================================================
+- a {% b
+- c %} d
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
 
 ===============================================================================
 Inline attribute: a comment right after a # is not standalone
@@ -12214,6 +12473,26 @@ Span: empty brackets before an attribute
   (paragraph))
 
 ===============================================================================
+Span: its attribute doesn't go on in the next list item
+===============================================================================
+- [a]{b="c
+- d"} e
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph
+          (quotation_marks))))))
+
+===============================================================================
 Span: fallback with a second closing bracket
 ===============================================================================
 [a]b]{.c}
@@ -12468,6 +12747,34 @@ $`1 + 2
       (math_marker_begin)
       (content)
       (math_marker_end))))
+
+===============================================================================
+Math: ends with the paragraph of a list item
+===============================================================================
+- a $`b
+- c` d
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph
+          (math
+            (math_marker)
+            (math_marker_begin)
+            (content)
+            (math_marker_end)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph
+          (verbatim
+            (verbatim_marker_begin)
+            (content)
+            (verbatim_marker_end)))))))
 
 ===============================================================================
 Math: fallback

@@ -58,6 +58,24 @@ mod tests {
             .expect("Error loading Djot parser");
     }
 
+    /// A verbatim without closing backticks ends with its paragraph, also where a file
+    /// ends without a line end. A corpus case has one.
+    #[test]
+    fn test_unclosed_verbatim_ends_with_the_file() {
+        let mut parser = tree_sitter::Parser::new();
+        parser
+            .set_language(&super::LANGUAGE.into())
+            .expect("Error loading Djot parser");
+        for text in ["a `b", "- a `b", "> a `b\n> c"] {
+            let tree = parser.parse(text, None).unwrap();
+            assert!(
+                !tree.root_node().has_error(),
+                "{text:?}: {}",
+                tree.root_node().to_sexp()
+            );
+        }
+    }
+
     /// An editor may look up the bracket at a position by an empty range, as
     /// Helix does. A zero-width token at that position must not hide it.
     #[test]

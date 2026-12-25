@@ -3876,7 +3876,7 @@
             "type": "ALIAS",
             "content": {
               "type": "SYMBOL",
-              "name": "_verbatim_content"
+              "name": "_verbatim_text"
             },
             "named": true,
             "value": "content"
@@ -3974,7 +3974,7 @@
             "type": "ALIAS",
             "content": {
               "type": "SYMBOL",
-              "name": "_verbatim_content"
+              "name": "_verbatim_text"
             },
             "named": true,
             "value": "content"
@@ -4018,7 +4018,7 @@
             "type": "ALIAS",
             "content": {
               "type": "SYMBOL",
-              "name": "_verbatim_content"
+              "name": "_verbatim_text"
             },
             "named": true,
             "value": "content"
@@ -4038,6 +4038,13 @@
           }
         }
       ]
+    },
+    "_verbatim_text": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "SYMBOL",
+        "name": "_verbatim_content"
+      }
     },
     "_symbol_fallback": {
       "type": "CHOICE",
