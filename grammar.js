@@ -81,13 +81,10 @@ export default grammar({
         optional($._eof_or_newline),
       ),
     _heading_content: ($) =>
-      choice(
-        seq(
-          $._inline_line,
-          repeat(seq(alias($._heading_continuation, $.marker), $._inline_line)),
-        ),
-        // Allow an empty heading
-        $._eof_or_newline,
+      seq(
+        // The first line may be empty, and the next one continues it.
+        choice($._inline_line, $._eof_or_newline),
+        repeat(seq(alias($._heading_continuation, $.marker), $._inline_line)),
       ),
 
     list: ($) => prec.left(choice($._list, $._list_definition)),

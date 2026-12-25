@@ -3920,7 +3920,10 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
-  if (valid_symbols[EOF_OR_NEWLINE] && lexer->eof(lexer)) {
+  // Only at the end of the file itself, and not after text that a scan above
+  // skipped, such as the second `#` in `# #`.
+  if (valid_symbols[EOF_OR_NEWLINE] && lexer->eof(lexer) &&
+      lexer->get_column(lexer) == content_column) {
     lexer->result_symbol = EOF_OR_NEWLINE;
     return true;
   }

@@ -248,6 +248,62 @@ Heading 6: list closes
           (list_item_content
             (paragraph)))))))
 
+================================================================================
+Heading: goes on below an empty first line
+================================================================================
+# 
+a
+
+## 
+## b
+
+# 
+>c
+
+# 
+
+d
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)))
+    (section_content
+      (section
+        (heading
+          (marker)
+          (content
+            (marker)))
+        (section_content))))
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)))
+    (section_content))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (paragraph))))
+
+================================================================================
+Heading: a number sign ends the file without a newline
+================================================================================
+# #
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))))
+
 ===============================================================================
 Heading: before list
 ===============================================================================
