@@ -1853,6 +1853,10 @@ static bool scan_table_cell(Scanner *s, TSLexer *lexer, bool *separator,
       break;
 
     case '|':
+      // An empty cell is no separator.
+      if (first_char) {
+        *separator = false;
+      }
       return true;
     case ':':
       advance(s, lexer);
@@ -1879,23 +1883,27 @@ static bool scan_table_cell(Scanner *s, TSLexer *lexer, bool *separator,
   return false;
 }
 
+// Scan a line for a row whose cells are all separators. A `|` alone on the line
+// below a row is such a row too, without cells.
 static bool scan_separator_row(Scanner *s, TSLexer *lexer) {
-  uint8_t cell_count = 0;
+  consume_whitespace(s, lexer);
+  if (lexer->lookahead != '|') {
+    return false;
+  }
+  advance(s, lexer);
+
   bool curr_separator;
   bool row_end;
   while (scan_table_cell(s, lexer, &curr_separator, &row_end)) {
     if (!curr_separator) {
       return false;
     }
-    ++cell_count;
-    if (lexer->lookahead == '|') {
-      advance(s, lexer);
-    }
+    advance(s, lexer);
   }
 
   // Nothing but whitespace and then a newline, or the end of the file, may
   // follow a table row.
-  return cell_count > 0 && row_end;
+  return row_end;
 }
 
 static bool scan_table_row(Scanner *s, TSLexer *lexer, TokenType *row_type) {

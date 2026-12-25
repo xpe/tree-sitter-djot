@@ -229,7 +229,11 @@ export default grammar({
         $._table_row_end_newline,
       ),
     _table_cell: ($) =>
-      seq(alias($._inline, $.table_cell), alias($._table_cell_end, "|")),
+      seq(
+        // An empty cell, as in `||`, has no node.
+        optional(alias($._inline, $.table_cell)),
+        alias($._table_cell_end, "|"),
+      ),
     _table_cell_alignment: ($) =>
       seq(
         // Note that alignment appearance is already checked in the external
