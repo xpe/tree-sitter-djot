@@ -7782,8 +7782,6 @@ Table: text after the last pipe makes no row
 | a |
 | b | c
 
-| a `b |
-
 | a \|
 
 --------------------------------------------------------------------------------
@@ -7794,11 +7792,6 @@ Table: text after the last pipe makes no row
     (table_row
       (table_cell)))
   (paragraph)
-  (paragraph
-    (verbatim
-      (verbatim_marker_begin)
-      (content)
-      (verbatim_marker_end)))
   (paragraph
     (backslash_escape)))
 
@@ -7995,6 +7988,152 @@ Table: backslashed pipe
     (table_row
       (table_cell
         (backslash_escape)))))
+
+===============================================================================
+Table: a backslash at the end of a line makes no row
+===============================================================================
+|a\
+b|
+
+|c|
+|d\
+e|
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (hard_line_break))
+  (table
+    (table_row
+      (table_cell)))
+  (paragraph
+    (hard_line_break)))
+
+===============================================================================
+Table: a backslash right before the last pipe makes no row
+===============================================================================
+|a\\|
+
+|b\\|c|
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (backslash_escape))
+  (table
+    (table_row
+      (table_cell
+        (backslash_escape))
+      (table_cell))))
+
+===============================================================================
+Table: a verbatim that the line ends is in no cell
+===============================================================================
+|a|`b|
+|c|d `e|
+
+|-|`f|
+
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell))
+    (table_row
+      (table_cell)))
+  (table
+    (table_row
+      (table_cell))))
+
+===============================================================================
+Table: a row whose first cell has no end has no cells
+===============================================================================
+|`a|
+|-|
+|`b|
+
+| a `b |
+
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_header)
+    (table_separator
+      (table_cell_alignment))
+    (table_row))
+  (table
+    (table_row)))
+
+===============================================================================
+Table: a verbatim that the line ends in a list item and in a block quote
+===============================================================================
+- |a|`b|
+  |c|
+
+> |d|`e|
+> |-|
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))
+          (table_row
+            (table_cell))))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (table
+        (table_header
+          (table_cell))
+        (block_quote_marker)
+        (table_separator
+          (table_cell_alignment))))))
+
+===============================================================================
+Table: a backslash in a verbatim of a cell escapes nothing
+===============================================================================
+| `C:\` |
+
+|`b\`c|`|
+
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))))
+  (table
+    (table_row
+      (table_cell
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end))))))
+
+===============================================================================
+Table: a row with text in no cell ends the file without a newline
+===============================================================================
+|a|`b|
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell))))
 
 ===============================================================================
 Table: last row ends the file without a newline

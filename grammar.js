@@ -1170,7 +1170,8 @@ export default grammar({
     $._table_header_begin,
     $._table_separator_begin,
     $._table_row_begin,
-    // `_table_row_end_newline` consumes the ending newline.
+    // `_table_row_end_newline` consumes the ending newline, and the text before
+    // it that is in no cell, as in the verbatim of "|a|`b|".
     $._table_row_end_newline,
     // Continuation marker (consumes the `>`) emitted only when the next
     // block-quote line is another table row, so a non-row line ends the table.

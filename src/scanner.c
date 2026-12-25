@@ -172,8 +172,9 @@ typedef enum {
 typedef struct {
   BlockType type;
   // Data depends on the block type.
-  // Can be indentation, number of opening/ending symbols, or number of cells in
-  // a table row. A list has none, as the item above it has the indentation.
+  // Can be indentation, or number of opening/ending symbols. A table row has 1
+  // where the text that comes next is in no cell, see `CELL_UNENDED`, and 0
+  // elsewhere. A list has none, as the item above it has the indentation.
   uint8_t data;
   // How much whitespace does a container take off each of its lines, in characters?
   // For an item and a footnote, that up to the end of its marker, without the space
@@ -293,7 +294,22 @@ typedef enum {
   ROW_LONE_PIPE,
   ROW_SEPARATOR,
   ROW_PLAIN,
+  // A plain row whose first cell doesn't end, as in "|`a|", see `CELL_UNENDED`.
+  ROW_WITHOUT_CELLS,
 } TableRow;
+
+// What comes after a `|` of a table's row?
+typedef enum {
+  // Nothing but whitespace.
+  CELL_NONE,
+  CELL_PLAIN,
+  // Only hyphens, with a colon before them, after them, or both. The whitespace
+  // around them doesn't count, as in `| --- |`.
+  CELL_SEPARATOR,
+  // Text that the line ends, and not a `|`, as in the verbatim of "|a|`b|". It
+  // belongs to the row, if the line is one, but to no cell.
+  CELL_UNENDED,
+} TableCell;
 
 // What the scan of a line's first characters finds for the open blocks.
 typedef struct {
@@ -409,6 +425,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
 static bool scan_next_line(Scanner *s, TSLexer *lexer);
 static bool paragraph_goes_on(Scanner *s, TSLexer *lexer);
 static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
+static bool check_inline_whitespace(TSLexer *lexer);
 static bool scan_rest_of_thematic_break(Scanner *s, TSLexer *lexer);
 
 #ifdef DJOT_SCANNER_DEBUG
@@ -1894,69 +1911,78 @@ static bool parse_heading_continuation(Scanner *s, TSLexer *lexer,
   return true;
 }
 
-// Scan from a `|` to the next `|`, respecting verbatim and escapes.
-// May not contain any newline.
+// Scan from after a `|` to the next `|` that ends a cell, or to the end of the
+// line. A `|` in a verbatim or after a backslash ends no cell.
 //
-// Sets `separator` if the cell has only hyphens, with a colon before them, after
-// them, or both. The whitespace around them doesn't count, as in `| --- |`.
-//
-// Sets `row_end` if nothing but whitespace is left on the line, as after the
-// last `|` of a row.
-static bool scan_table_cell(Scanner *s, TSLexer *lexer, bool *separator,
-                            bool *row_end) {
-  consume_whitespace(s, lexer);
-  *row_end = lexer->lookahead == '\n' || lexer->eof(lexer);
+// `ends_row` says if the line up to here is a row: if its last character, other
+// than whitespace, is a `|` without a backslash right before it. The scan keeps
+// it up to date. Whether that `|` ends a cell doesn't matter.
+static TableCell scan_table_cell(Scanner *s, TSLexer *lexer, bool *ends_row) {
+  if (scan_rest_is_blank(s, lexer)) {
+    return CELL_NONE;
+  }
+  *ends_row = false;
 
   if (lexer->lookahead == ':') {
     advance(s, lexer);
   }
-  bool has_hyphen = consume_chars(s, lexer, '-') > 0;
-  if (has_hyphen && lexer->lookahead == ':') {
+  bool is_separator = consume_chars(s, lexer, '-') > 0;
+  if (is_separator && lexer->lookahead == ':') {
     advance(s, lexer);
   }
   consume_whitespace(s, lexer);
-  *separator = has_hyphen && lexer->lookahead == '|';
+  is_separator &= lexer->lookahead == '|';
 
-  while (!lexer->eof(lexer)) {
-    switch (lexer->lookahead) {
-    case '\\':
-      advance(s, lexer);
-      advance(s, lexer);
-      break;
-    case '\n':
-      return false;
-    case '`':
-      // We must have ending ticks for this to be a valid table cell.
-      if (!scan_verbatim_to_end_no_newline(s, lexer)) {
-        return false;
+  // The number of backticks that began the open verbatim, or 0 if none is open.
+  // A backslash in a verbatim escapes nothing.
+  uint8_t ticks = 0;
+  bool after_backslash = false;
+  bool is_escaped = false;
+  while (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
+    if (lexer->lookahead == '`' && !is_escaped) {
+      uint8_t count = consume_chars(s, lexer, '`');
+      if (ticks == 0) {
+        ticks = count;
+      } else if (ticks == count) {
+        ticks = 0;
       }
-      break;
-    case '|':
-      return true;
-    default:
-      advance(s, lexer);
-      break;
+      *ends_row = false;
+      after_backslash = false;
+      continue;
     }
+    if (lexer->lookahead == '|') {
+      *ends_row = !after_backslash;
+      if (ticks == 0 && !is_escaped) {
+        return is_separator ? CELL_SEPARATOR : CELL_PLAIN;
+      }
+    } else if (!check_inline_whitespace(lexer)) {
+      *ends_row = false;
+    }
+    after_backslash = lexer->lookahead == '\\';
+    is_escaped = after_backslash && ticks == 0 && !is_escaped;
+    advance(s, lexer);
   }
-  return false;
+  return CELL_UNENDED;
 }
 
 // Scan a row of a table, from after its first `|` to the end of its line.
 static TableRow scan_table_row(Scanner *s, TSLexer *lexer) {
+  bool ends_row = true;
   bool any_cell = false;
   bool all_separators = true;
-  bool separator;
-  bool row_end;
-  while (scan_table_cell(s, lexer, &separator, &row_end)) {
+  TableCell cell = scan_table_cell(s, lexer, &ends_row);
+  while (cell == CELL_PLAIN || cell == CELL_SEPARATOR) {
     any_cell = true;
-    all_separators &= separator;
+    all_separators &= cell == CELL_SEPARATOR;
     advance(s, lexer);
+    cell = scan_table_cell(s, lexer, &ends_row);
   }
 
-  // Nothing but whitespace and then a newline, or the end of the file, may
-  // follow a table row.
-  if (!row_end) {
+  if (!ends_row) {
     return ROW_NONE;
+  }
+  if (cell == CELL_UNENDED) {
+    return any_cell ? ROW_PLAIN : ROW_WITHOUT_CELLS;
   }
   if (!any_cell) {
     return ROW_LONE_PIPE;
@@ -2024,19 +2050,23 @@ static bool parse_table_begin(Scanner *s, TSLexer *lexer,
   } else {
     lexer->result_symbol = TABLE_ROW_BEGIN;
   }
-  push_block(s, TABLE_ROW, 0);
+  push_block(s, TABLE_ROW, row == ROW_WITHOUT_CELLS);
   return true;
 }
 
 // Ends a table row at its newline, or at the end of a file that doesn't end
-// with a newline. Spaces after the row's last `|` are a part of the token.
+// with a newline. Spaces after the row's last cell are a part of the token, and
+// so is text that is in no cell.
 static bool parse_table_end_newline(Scanner *s, TSLexer *lexer) {
-  consume_whitespace(s, lexer);
-  if (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
-    return false;
-  }
   Block *top = peek_block(s);
   if (!top || top->type != TABLE_ROW) {
+    return false;
+  }
+  if (top->data) {
+    while (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
+      advance(s, lexer);
+    }
+  } else if (!scan_rest_is_blank(s, lexer)) {
     return false;
   }
 
@@ -2067,10 +2097,11 @@ static bool parse_table_cell_end(Scanner *s, TSLexer *lexer) {
     return false;
   }
 
-  --top->data;
   advance(s, lexer); // Consumes the `|`
   lexer->result_symbol = TABLE_CELL_END;
   lexer->mark_end(lexer);
+  bool ends_row;
+  top->data = scan_table_cell(s, lexer, &ends_row) == CELL_UNENDED;
   return true;
 }
 
@@ -2382,7 +2413,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
   case '|':
     advance(s, lexer);
     line->row = scan_table_row(s, lexer);
-    found = line->row == ROW_SEPARATOR || line->row == ROW_PLAIN;
+    found = line->row != ROW_NONE && line->row != ROW_LONE_PIPE;
     break;
   case '[':
     advance(s, lexer);
@@ -3651,10 +3682,11 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
            parse_newline(s, lexer, valid_symbols, false);
   }
   // The last table row of a file that doesn't end with a newline, or a row with
-  // spaces after its last `|`. Otherwise the spaces begin a cell, and no token
-  // of this scanner begins with them.
+  // spaces after its last `|`, or with text that is in no cell. Otherwise the
+  // spaces begin a cell, and no token of this scanner begins with them.
   if (valid_symbols[TABLE_ROW_END_NEWLINE] &&
-      (lexer->eof(lexer) || check_inline_whitespace(lexer))) {
+      (lexer->eof(lexer) || check_inline_whitespace(lexer) ||
+       (top && top->type == TABLE_ROW && top->data))) {
     return parse_table_end_newline(s, lexer);
   }
 
