@@ -53,7 +53,7 @@
     "fields": {
       "content": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "content",
@@ -137,6 +137,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
         {
           "type": "code_block_marker_begin",
           "named": true
@@ -1463,8 +1467,12 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
         {
           "type": "list_item",
           "named": true
@@ -1592,16 +1600,6 @@
           }
         ]
       }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "block_quote_marker",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -1896,6 +1894,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
         {
           "type": "raw_block_marker_begin",
           "named": true

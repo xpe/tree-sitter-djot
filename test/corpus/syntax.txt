@@ -671,7 +671,7 @@ Block quote: contain code block
           (block_quote_marker))))))
 
 ===============================================================================
-Block quote: don't continue with only a space and newline
+Block quote: a marker and a space without text are an empty quote
 ===============================================================================
 > 
 
@@ -680,11 +680,12 @@ a
 -------------------------------------------------------------------------------
 
 (document
-  (paragraph)
+  (block_quote
+    (block_quote_marker))
   (paragraph))
 
 ===============================================================================
-Block quote: don't continue directly before newline
+Block quote: a marker without text is an empty quote
 ===============================================================================
 >
 
@@ -693,11 +694,12 @@ a
 -------------------------------------------------------------------------------
 
 (document
-  (paragraph)
+  (block_quote
+    (block_quote_marker))
   (paragraph))
 
 ===============================================================================
-Block quote: consecutive empty markers don't open a quote
+Block quote: consecutive empty markers are one empty quote
 ===============================================================================
 >
 >
@@ -705,7 +707,113 @@ Block quote: consecutive empty markers don't open a quote
 -------------------------------------------------------------------------------
 
 (document
-  (paragraph))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (block_quote_marker))))
+
+================================================================================
+Block quote: a block without a marker ends an empty quote
+================================================================================
+
+>
+***
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker))
+  (thematic_break))
+
+================================================================================
+Block quote: a heading after an empty marker
+================================================================================
+
+> a
+>
+> # h
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph)
+      (block_quote_marker)
+      (block_quote_marker)
+      (heading
+        (marker)
+        (content)))))
+
+================================================================================
+Block quote: a list goes on in nested quotes
+================================================================================
+
+> > - i
+> > - j
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (block_quote
+        (block_quote_marker)
+        (content
+          (list
+            (list_item
+              (list_marker_dash)
+              (list_item_content
+                (paragraph)))
+            (block_quote_marker)
+            (block_quote_marker)
+            (list_item
+              (list_marker_dash)
+              (list_item_content
+                (paragraph)))))))))
+
+================================================================================
+Block quote: a lazy line after a table
+================================================================================
+
+> | a |
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (table
+        (table_row
+          (table_cell)))
+      (paragraph))))
+
+================================================================================
+Block quote: a lazy line after an empty marker in a list item
+================================================================================
+
+- > a
+  >
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (block_quote
+          (block_quote_marker)
+          (content
+            (paragraph)
+            (block_quote_marker)
+            (paragraph)))))))
 
 ===============================================================================
 Block quote: empty space marker line before a list
@@ -720,12 +828,12 @@ Block quote: empty space marker line before a list
   (block_quote
     (block_quote_marker)
     (content
-      (list
-        (list_item
-          (block_quote_marker)
-          (list_marker_decimal_period)
-          (list_item_content
-            (paragraph)))))))
+      (block_quote_marker)))
+  (list
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (paragraph)))))
 
 ===============================================================================
 Block quote: a blank line separates two quotes
@@ -834,8 +942,8 @@ Block quote: a blank line ends a div in a quote
       (div
         (div_marker_begin)
         (content
-          (paragraph
-            (block_quote_marker))))))
+          (block_quote_marker)
+          (paragraph)))))
   (block_quote
     (block_quote_marker)
     (content
@@ -1032,6 +1140,48 @@ Second code
     (code_block_marker_begin)
     (code)
     (code_block_marker_end)))
+
+================================================================================
+Code block: text without indentation goes on with it in a list item
+================================================================================
+
+- ```
+a
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (code_block
+          (code_block_marker_begin)
+          (code))))))
+
+================================================================================
+Code block: a fence after a block quote marker closes it
+================================================================================
+
+> ```
+> a
+> ```
+> b
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (code_block
+        (code_block_marker_begin)
+        (code
+          (block_quote_marker)
+          (block_quote_marker))
+        (code_block_marker_end))
+      (block_quote_marker)
+      (paragraph))))
 
 ===============================================================================
 Raw block: with space before language
@@ -2470,8 +2620,30 @@ Div: a fence after another marker opens a div
           (div
             (div_marker_begin)
             (content
-              (paragraph
-                (block_quote_marker)))))))
+              (block_quote_marker)
+              (paragraph))))))
+    (div_marker_end)))
+
+================================================================================
+Div: a fence in a code block doesn't close it
+================================================================================
+
+:::
+```
+:::
+```
+:::
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (code_block
+        (code_block_marker_begin)
+        (code)
+        (code_block_marker_end)))
     (div_marker_end)))
 
 ================================================================================
@@ -2539,8 +2711,8 @@ Div: inside block quote
       (div
         (div_marker_begin)
         (content
-          (paragraph
-            (block_quote_marker)))
+          (block_quote_marker)
+          (paragraph))
         (block_quote_marker)
         (div_marker_end)))))
 
@@ -2818,6 +2990,26 @@ List: Contain multiple paragraphs
   Second
 
 -------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)
+        (paragraph)))))
+
+================================================================================
+List: several blank lines before a paragraph
+================================================================================
+
+- a
+
+
+
+  b
+
+--------------------------------------------------------------------------------
 
 (document
   (list
@@ -3916,8 +4108,8 @@ List: in block quote
           (list_marker_dash)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_dash)
           (list_item_content
             (paragraph))))
@@ -3927,8 +4119,8 @@ List: in block quote
           (list_marker_star)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_star)
           (list_item_content
             (paragraph))))
@@ -3938,8 +4130,8 @@ List: in block quote
           (list_marker_plus)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_plus)
           (list_item_content
             (paragraph))))
@@ -3950,8 +4142,8 @@ List: in block quote
             (unchecked))
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_task
             (checked))
           (list_item_content
@@ -3976,9 +4168,9 @@ List: Sparse list in block quote
           (list_marker_dash)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
-          (block_quote_marker)
           (list_marker_dash)
           (list_item_content
             (paragraph))))
@@ -4003,6 +4195,7 @@ List: List definition in block quote
           (term)
           (definition
             (block_quote_marker)
+            (block_quote_marker)
             (paragraph)))))))
 
 ===============================================================================
@@ -4023,6 +4216,7 @@ List: In block quote with paragraph
           (list_marker_dash)
           (list_item_content
             (paragraph)
+            (block_quote_marker)
             (block_quote_marker)
             (paragraph)))))))
 
@@ -4092,8 +4286,8 @@ List: Ordered list in Blockquote
           (list_marker_decimal_period)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_decimal_period)
           (list_item_content
             (paragraph))))
@@ -4103,8 +4297,8 @@ List: Ordered list in Blockquote
           (list_marker_decimal_paren)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_decimal_paren)
           (list_item_content
             (paragraph))))
@@ -4114,8 +4308,8 @@ List: Ordered list in Blockquote
           (list_marker_decimal_parens)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_decimal_parens)
           (list_item_content
             (paragraph))))
@@ -4125,8 +4319,8 @@ List: Ordered list in Blockquote
           (list_marker_lower_alpha_period)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_lower_alpha_period)
           (list_item_content
             (paragraph))))
@@ -4136,8 +4330,8 @@ List: Ordered list in Blockquote
           (list_marker_lower_alpha_paren)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_lower_alpha_paren)
           (list_item_content
             (paragraph))))
@@ -4147,8 +4341,8 @@ List: Ordered list in Blockquote
           (list_marker_lower_alpha_parens)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_lower_alpha_parens)
           (list_item_content
             (paragraph))))
@@ -4158,8 +4352,8 @@ List: Ordered list in Blockquote
           (list_marker_upper_alpha_period)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_upper_alpha_period)
           (list_item_content
             (paragraph))))
@@ -4169,8 +4363,8 @@ List: Ordered list in Blockquote
           (list_marker_upper_alpha_paren)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_upper_alpha_paren)
           (list_item_content
             (paragraph))))
@@ -4180,8 +4374,8 @@ List: Ordered list in Blockquote
           (list_marker_upper_alpha_parens)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_upper_alpha_parens)
           (list_item_content
             (paragraph))))
@@ -4191,8 +4385,8 @@ List: Ordered list in Blockquote
           (list_marker_lower_roman_period)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_lower_roman_period)
           (list_item_content
             (paragraph))))
@@ -4202,8 +4396,8 @@ List: Ordered list in Blockquote
           (list_marker_lower_roman_paren)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_lower_roman_paren)
           (list_item_content
             (paragraph))))
@@ -4213,8 +4407,8 @@ List: Ordered list in Blockquote
           (list_marker_lower_roman_parens)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_lower_roman_parens)
           (list_item_content
             (paragraph))))
@@ -4224,8 +4418,8 @@ List: Ordered list in Blockquote
           (list_marker_upper_roman_period)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_upper_roman_period)
           (list_item_content
             (paragraph))))
@@ -4235,8 +4429,8 @@ List: Ordered list in Blockquote
           (list_marker_upper_roman_paren)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_upper_roman_paren)
           (list_item_content
             (paragraph))))
@@ -4246,8 +4440,8 @@ List: Ordered list in Blockquote
           (list_marker_upper_roman_parens)
           (list_item_content
             (paragraph)))
+        (block_quote_marker)
         (list_item
-          (block_quote_marker)
           (list_marker_upper_roman_parens)
           (list_item_content
             (paragraph)))))))
@@ -4741,9 +4935,9 @@ Block quote: a list goes on inside the item of another
                 (list_marker_dash)
                 (list_item_content
                   (paragraph)))
+              (block_quote_marker)
+              (block_quote_marker)
               (list_item
-                (block_quote_marker)
-                (block_quote_marker)
                 (list_marker_dash)
                 (list_item_content
                   (paragraph))))))))))
@@ -4890,6 +5084,69 @@ Table: inside blockquote
         (table_row
           (table_cell)
           (table_cell))))))
+
+================================================================================
+Table: rows in nested block quotes
+================================================================================
+
+> > | a |
+> > | b |
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (block_quote
+        (block_quote_marker)
+        (content
+          (table
+            (table_row
+              (table_cell))
+            (block_quote_marker)
+            (block_quote_marker)
+            (table_row
+              (table_cell))))))))
+
+================================================================================
+Table: text without indentation after it continues the list item
+================================================================================
+
+- | a |
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell)))
+        (paragraph)))))
+
+================================================================================
+Table: a second row in a list item
+================================================================================
+
+- | a |
+  | b |
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))
+          (table_row
+            (table_cell)))))))
 
 ===============================================================================
 Table: inside blockquote followed by paragraph

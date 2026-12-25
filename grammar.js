@@ -27,7 +27,7 @@ export default grammar({
     _block_with_section: ($) => choice($.section, $._block_element, $._newline),
     _block_with_heading: ($) =>
       seq(
-        optional($._block_quote_continuation),
+        optional($._block_quote_prefix),
         choice($.heading, $._block_element, $._newline),
       ),
     _block_element: ($) =>
@@ -80,11 +80,19 @@ export default grammar({
     list: ($) => prec.left(choice($._list, $._list_definition)),
 
     _list: ($) =>
-      seq(repeat1(alias($._list_item, $.list_item)), $._block_close),
+      seq(
+        alias($._list_item, $.list_item),
+        repeat(
+          seq(
+            optional($._block_quote_prefix),
+            alias($._list_item, $.list_item),
+          ),
+        ),
+        $._block_close,
+      ),
 
     _list_item: ($) =>
       seq(
-        optional($._block_quote_prefix),
         field(
           "marker",
           choice(
@@ -122,7 +130,16 @@ export default grammar({
     unchecked: (_) => seq("[", " ", "]"),
 
     _list_definition: ($) =>
-      seq(repeat1(alias($._list_item_definition, $.list_item)), $._block_close),
+      seq(
+        alias($._list_item_definition, $.list_item),
+        repeat(
+          seq(
+            optional($._block_quote_prefix),
+            alias($._list_item_definition, $.list_item),
+          ),
+        ),
+        $._block_close,
+      ),
     _list_item_definition: ($) =>
       seq(
         field("marker", $.list_marker_definition),
@@ -166,16 +183,18 @@ export default grammar({
     table: ($) =>
       prec.right(
         seq(
-          repeat1($._table_row),
+          $._table_row,
+          repeat(
+            seq(
+              repeat(alias($._table_continues, $.block_quote_marker)),
+              $._table_row,
+            ),
+          ),
           optional($._newline),
           optional($.table_caption),
         ),
       ),
-    _table_row: ($) =>
-      seq(
-        optional(repeat1(alias($._table_continues, $.block_quote_marker))),
-        choice($.table_header, $.table_separator, $.table_row),
-      ),
+    _table_row: ($) => choice($.table_header, $.table_separator, $.table_row),
     table_header: ($) =>
       seq(
         alias($._table_header_begin, "|"),
@@ -260,7 +279,7 @@ export default grammar({
         $._whitespace,
         optional(field("language", $.language)),
         $._eof_or_newline,
-        optional(field("code", $.code)),
+        choice(field("code", $.code), optional($._block_quote_prefix)),
         $._block_close,
         optional(
           seq(
@@ -275,7 +294,10 @@ export default grammar({
         $._whitespace,
         field("info", $.raw_block_info),
         $._eof_or_newline,
-        field("content", optional(alias($.code, $.content))),
+        choice(
+          field("content", alias($.code, $.content)),
+          optional($._block_quote_prefix),
+        ),
         $._block_close,
         optional(
           seq(
@@ -298,7 +320,13 @@ export default grammar({
         choice(
           seq(
             repeat1(seq(optional($._block_quote_prefix), $._line)),
-            optional(seq(optional($._block_quote_prefix), $._last_line)),
+            // The markers may also be those before the closing fence.
+            optional(
+              choice(
+                $._block_quote_prefix,
+                seq(optional($._block_quote_prefix), $._last_line),
+              ),
+            ),
           ),
           seq(optional($._block_quote_prefix), $._last_line),
         ),
@@ -315,18 +343,23 @@ export default grammar({
     block_quote: ($) =>
       seq(
         alias($._block_quote_begin, $.block_quote_marker),
-        field("content", alias($._block_quote_content, $.content)),
+        // The first line may be empty, and so may the whole block quote.
+        optional(field("content", alias($._block_quote_content, $.content))),
         $._block_close,
       ),
     _block_quote_content: ($) =>
       seq(
-        choice($.heading, $._block_element),
-        repeat(
-          choice(
-            seq($._block_quote_prefix, optional($._block_element)),
-            seq($._block_attribute_quote_continuation, $._block_element),
-          ),
+        choice($.heading, $._block_element, $._block_quote_line),
+        repeat($._block_quote_line),
+      ),
+    _block_quote_line: ($) =>
+      choice(
+        seq(
+          $._block_quote_prefix,
+          optional(choice($.heading, $._block_element)),
         ),
+        // A lazy line has no marker.
+        seq($._block_quote_lazy_continuation, $._block_element),
       ),
     _block_quote_prefix: ($) =>
       prec.left(
@@ -397,7 +430,6 @@ export default grammar({
     _paragraph_content: ($) =>
       // Newlines inside inline blocks should be of the `_newline_inline` type.
       seq(
-        optional($._block_quote_prefix),
         $._inline,
         repeat(
           seq($._newline_inline, optional($._block_quote_prefix), $._inline),
@@ -1035,9 +1067,9 @@ export default grammar({
     $._comment_newline,
     // Terminates a block attribute after its closing `}`.
     $._block_attribute_end,
-    // Zero-width bridge attaching a block attribute's trailing same-line content
-    // to an open block quote (`> {.c} more`).
-    $._block_attribute_quote_continuation,
+    // Bridge to a block that goes on in an open block quote without a `>` before
+    // it: a lazy line, or the content after a block attribute (`> {.c} more`).
+    $._block_quote_lazy_continuation,
 
     // Inline elements.
 
