@@ -2194,9 +2194,14 @@ static bool parse_footnote_continuation(Scanner *s, TSLexer *lexer) {
 
 // Scan from a `|` to the next `|`, respecting verbatim and escapes.
 // May not contain any newline.
-static bool scan_table_cell(Scanner *s, TSLexer *lexer, bool *separator) {
+//
+// Sets `row_end` if nothing but whitespace is left on the line, as after the
+// last `|` of a row.
+static bool scan_table_cell(Scanner *s, TSLexer *lexer, bool *separator,
+                            bool *row_end) {
   consume_whitespace(s, lexer);
 
+  *row_end = lexer->lookahead == '\n' || lexer->eof(lexer);
   *separator = true;
 
   bool first_char = true;
@@ -2247,7 +2252,8 @@ static bool scan_table_cell(Scanner *s, TSLexer *lexer, bool *separator) {
 static bool scan_separator_row(Scanner *s, TSLexer *lexer) {
   uint8_t cell_count = 0;
   bool curr_separator;
-  while (scan_table_cell(s, lexer, &curr_separator)) {
+  bool row_end;
+  while (scan_table_cell(s, lexer, &curr_separator, &row_end)) {
     if (!curr_separator) {
       return false;
     }
@@ -2257,14 +2263,9 @@ static bool scan_separator_row(Scanner *s, TSLexer *lexer) {
     }
   }
 
-  if (cell_count == 0) {
-    return false;
-  }
-
   // Nothing but whitespace and then a newline, or the end of the file, may
   // follow a table row.
-  consume_whitespace(s, lexer);
-  return lexer->lookahead == '\n' || lexer->eof(lexer);
+  return cell_count > 0 && row_end;
 }
 
 static bool scan_table_row(Scanner *s, TSLexer *lexer, TokenType *row_type) {
@@ -2277,7 +2278,8 @@ static bool scan_table_row(Scanner *s, TSLexer *lexer, TokenType *row_type) {
   uint8_t cell_count = 0;
   bool all_separators = true;
   bool curr_separator;
-  while (scan_table_cell(s, lexer, &curr_separator)) {
+  bool row_end;
+  while (scan_table_cell(s, lexer, &curr_separator, &row_end)) {
     if (!curr_separator) {
       all_separators = false;
     }
@@ -2287,21 +2289,16 @@ static bool scan_table_row(Scanner *s, TSLexer *lexer, TokenType *row_type) {
     }
   }
 
-  if (cell_count == 0) {
-    return false;
-  }
-
   // Nothing but whitespace and then a newline, or the end of the file, may
   // follow a table row.
-  consume_whitespace(s, lexer);
+  if (cell_count == 0 || !row_end) {
+    return false;
+  }
   if (lexer->eof(lexer)) {
     // The last row of a file that doesn't end with a newline. No row follows
     // it, so it can't be a header.
     *row_type = all_separators ? TABLE_SEPARATOR_BEGIN : TABLE_ROW_BEGIN;
     return true;
-  }
-  if (lexer->lookahead != '\n') {
-    return false;
   }
 
   // Consume newline.
@@ -2323,6 +2320,17 @@ static bool scan_table_row(Scanner *s, TSLexer *lexer, TokenType *row_type) {
     }
   }
   return true;
+}
+
+static bool check_inline_whitespace(TSLexer *lexer) {
+  switch (lexer->lookahead) {
+  case ' ':
+  case '\t':
+  case '\r':
+    return true;
+  default:
+    return false;
+  }
 }
 
 static bool parse_table_begin(Scanner *s, TSLexer *lexer,
@@ -2351,8 +2359,9 @@ static bool parse_table_begin(Scanner *s, TSLexer *lexer,
 }
 
 // Ends a table row at its newline, or at the end of a file that doesn't end
-// with a newline, where the token is zero-width.
+// with a newline. Spaces after the row's last `|` are a part of the token.
 static bool parse_table_end_newline(Scanner *s, TSLexer *lexer) {
+  consume_whitespace(s, lexer);
   if (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
     return false;
   }
@@ -2364,6 +2373,7 @@ static bool parse_table_end_newline(Scanner *s, TSLexer *lexer) {
   remove_block(s);
   if (lexer->lookahead == '\n') {
     advance(s, lexer);
+    s->block_quote_level = 0;
   }
   lexer->result_symbol = TABLE_ROW_END_NEWLINE;
   lexer->mark_end(lexer);
@@ -3370,17 +3380,6 @@ static bool check_non_whitespace(Scanner *s, TSLexer *lexer) {
   }
 }
 
-static bool check_inline_whitespace(TSLexer *lexer) {
-  switch (lexer->lookahead) {
-  case ' ':
-  case '\t':
-  case '\r':
-    return true;
-  default:
-    return false;
-  }
-}
-
 static bool mark_span_begin(Scanner *s, TSLexer *lexer,
                             const bool *valid_symbols, InlineType inline_type,
                             TokenType token) {
@@ -3700,10 +3699,12 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
       parse_newline(s, lexer, valid_symbols, is_blankline)) {
     return true;
   }
-  // The last table row of a file that doesn't end with a newline.
-  if (valid_symbols[TABLE_ROW_END_NEWLINE] && lexer->eof(lexer) &&
-      parse_table_end_newline(s, lexer)) {
-    return true;
+  // The last table row of a file that doesn't end with a newline, or a row with
+  // spaces after its last `|`. Otherwise the spaces begin a cell, and no token
+  // of this scanner begins with them.
+  if (valid_symbols[TABLE_ROW_END_NEWLINE] &&
+      (lexer->eof(lexer) || check_inline_whitespace(lexer))) {
+    return parse_table_end_newline(s, lexer);
   }
 
   if (valid_symbols[BLOCK_ATTRIBUTE_END] &&

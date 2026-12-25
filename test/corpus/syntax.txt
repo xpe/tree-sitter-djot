@@ -4421,6 +4421,72 @@ Table: inside blockquote followed by paragraph
       (block_quote_marker)
       (paragraph))))
 
+================================================================================
+Table: spaces after a row
+================================================================================
+| a | b |  
+|---|---| 
+| c | d |	
+
+| e |  
+
+> | f | 
+> | g |
+
+--------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_header
+      (table_cell)
+      (table_cell))
+    (table_separator
+      (table_cell_alignment)
+      (table_cell_alignment))
+    (table_row
+      (table_cell)
+      (table_cell)))
+  (table
+    (table_row
+      (table_cell)))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (table
+        (table_row
+          (table_cell))
+        (block_quote_marker)
+        (table_row
+          (table_cell))))))
+
+================================================================================
+Table: text after the last pipe makes no row
+================================================================================
+| a | b
+
+| a |
+| b | c
+
+| a `b |
+
+| a \|
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (table
+    (table_row
+      (table_cell)))
+  (paragraph)
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (paragraph
+    (backslash_escape)))
+
 ===============================================================================
 Table: with inline styling
 ===============================================================================
