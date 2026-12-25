@@ -8552,6 +8552,43 @@ Link: fallback
   (paragraph))
 
 ===============================================================================
+Link: after a strong around empty brackets
+===============================================================================
+*[]* [*](y)
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end))
+    (inline_link
+      (link_text)
+      (inline_link_destination))))
+
+===============================================================================
+Link: fallback with a second closing bracket
+===============================================================================
+[a]b](i)
+
+![a] b](i)
+
+*[a]b](i)*
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph)
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end))))
+
+===============================================================================
 Inline attribute: mixed
 ===============================================================================
 text{.one .two #id author="with spaces"}
@@ -9075,6 +9112,29 @@ Span: Broken inline attribute
   (paragraph))
 
 ===============================================================================
+Span: fallback with a second closing bracket
+===============================================================================
+[a]b]{.c}
+
+_![a]b]{.c}_
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_attribute
+      (args
+        (class))))
+  (paragraph
+    (emphasis
+      (emphasis_begin)
+      (content
+        (inline_attribute
+          (args
+            (class))))
+      (emphasis_end))))
+
+===============================================================================
 Autolink: simple
 ===============================================================================
 With <https://djot.net> link
@@ -9183,6 +9243,37 @@ _[^foo_]
       (emphasis_begin)
       (content)
       (emphasis_end))))
+
+===============================================================================
+Footnote reference: right after a marker
+===============================================================================
+*[^a]* [*](y)
+
+*[^a]{.c}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (strong
+      (strong_begin)
+      (content
+        (footnote_reference
+          (footnote_marker_begin)
+          (reference_label)
+          (footnote_marker_end)))
+      (strong_end))
+    (inline_link
+      (link_text)
+      (inline_link_destination)))
+  (paragraph
+    (footnote_reference
+      (footnote_marker_begin)
+      (reference_label)
+      (footnote_marker_end))
+    (inline_attribute
+      (args
+        (class)))))
 
 ===============================================================================
 Footnote reference: precedence, prefer footnote

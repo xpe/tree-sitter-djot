@@ -272,14 +272,6 @@ typedef struct {
   uint32_t advanced;
 } Scanner;
 
-// Tracks if a `[` starts an inline link.
-// It's used to prune branches where it does not, fixing precedence
-// issues with multiple elements inside the destination.
-static const uint8_t STATE_BRACKET_STARTS_INLINE_LINK = 1 << 0;
-// Tracks if a `[` starts a span (the Djot element).
-// It's used to prune branches where it does not, fixing precedence
-// issues where the span wasn't chosen despite being closed first.
-static const uint8_t STATE_BRACKET_STARTS_SPAN = 1 << 1;
 // Tracks if the next table row is a separator row.
 static const uint8_t STATE_TABLE_SEPARATOR_NEXT = 1 << 2;
 
@@ -299,6 +291,7 @@ static const uint8_t STATE_CONSUMED_INDENT_AT_SCAN_START = 1 << 4;
 
 // 2-bit slot: which of `*`/`_` precedes a `[`.
 // Needed because they emit a non-whitespace check.
+// The scanner's next token clears it, because only the check of that `[` reads it.
 static const uint8_t STATE_PENDING_OPENER_MASK = 3 << 5;
 
 // Gates the block-attribute-trailing bridge so it can't fire after an ordinary
@@ -3434,8 +3427,14 @@ static bool scan_bracketed_text_trailer(Scanner *s, TSLexer *lexer,
 // Zero-width gate: emit only if a full `[...](...)` / `[...][ref]` /
 // `[...][]` / `[...]{...}` shape follows AND `top`'s close marker doesn't
 // land inside the region. Example: `*[*](y)` rejects, strong wins.
+//
+// It decides at the `[` whether a link or a span begins there, and leaves the
+// parser one way to go on. In `[x](a_b_c_d_e)` that is the link, and the `_`s
+// don't begin an emphasis that would take precedence. In `[a]b](i)`, the `[` is
+// text, and so is the `(` after a later `]`.
 static bool parse_bracketed_text_open_check(Scanner *s, TSLexer *lexer,
-                                            const bool *valid_symbols) {
+                                            const bool *valid_symbols,
+                                            char pending_opener) {
   if (!valid_symbols[BRACKETED_TEXT_OPEN_CHECK]) {
     return false;
   }
@@ -3443,9 +3442,8 @@ static bool parse_bracketed_text_open_check(Scanner *s, TSLexer *lexer,
   // Build a synthetic `top` from any pending opener to prevent
   // `*[*](y)` to accept a link.
   Inline synthetic_top;
-  char pending = pending_opener_marker(s->state);
-  if (top == NULL && pending != 0) {
-    synthetic_top.type = (pending == '_') ? EMPHASIS : STRONG;
+  if (top == NULL && pending_opener != 0) {
+    synthetic_top.type = (pending_opener == '_') ? EMPHASIS : STRONG;
     synthetic_top.data = 0;
     top = &synthetic_top;
   }
@@ -3459,7 +3457,6 @@ static bool parse_bracketed_text_open_check(Scanner *s, TSLexer *lexer,
     return false;
   }
 
-  s->state &= ~STATE_PENDING_OPENER_MASK;
   lexer->result_symbol = BRACKETED_TEXT_OPEN_CHECK;
   return true;
 }
@@ -3517,47 +3514,6 @@ static bool parse_autolink_begin(TSLexer *lexer) {
   return false;
 }
 
-// Set bracket start state by peeking ahead.
-// Blocks `(`/`{` fallback when a link/span will succeed instead.
-static void update_square_bracket_lookahead_states(Scanner *s, TSLexer *lexer,
-                                                   Inline *top) {
-  s->state &= ~STATE_BRACKET_STARTS_INLINE_LINK;
-  s->state &= ~STATE_BRACKET_STARTS_SPAN;
-
-  const Inline *top_inline = NULL;
-  Inline synthetic_top;
-  char pending = pending_opener_marker(s->state);
-  if (top) {
-    top_inline = top;
-  } else if (pending != 0) {
-    // Synthetic top from pending: matches what the opener fork would see
-    // since the stack hides it. Without this, `*[*](y)` would set
-    // STATE_BRACKET_STARTS_INLINE_LINK and the trailing `(...)` couldn't
-    // fall back after the gate rejected the link.
-    synthetic_top.type = (pending == '_') ? EMPHASIS : STRONG;
-    synthetic_top.data = 0;
-    top_inline = &synthetic_top;
-  }
-  // Clear pending after read; otherwise a later `[` sees a stale marker.
-  s->state &= ~STATE_PENDING_OPENER_MASK;
-
-  if (!scan_until(s, lexer, ']', top_inline)) {
-    return;
-  }
-  advance(s, lexer);
-
-  if (lexer->lookahead == '(') {
-    if (scan_until(s, lexer, ')', top_inline)) {
-      s->state |= STATE_BRACKET_STARTS_INLINE_LINK;
-    }
-  } else if (lexer->lookahead == '{') {
-    // Naive attribute scan; may false-positive on invalid attributes.
-    if (scan_until(s, lexer, '}', top_inline)) {
-      s->state |= STATE_BRACKET_STARTS_SPAN;
-    }
-  }
-}
-
 // Look ahead within the current list paragraph, stopping at blank lines or
 // dedented content. The caller emits a zero-width gate without marking the
 // lookahead as part of the token.
@@ -3610,7 +3566,6 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
   if (!valid_symbols[IN_FALLBACK] && inline_stack_full(s)) {
     return false;
   }
-  Inline *top = peek_inline(s);
   // Keep emphasis/strong lookahead inside the list paragraph so a shifted
   // GLR parse cannot pair one item's closing marker with the next item's
   // opening marker. Indented continuation lines remain eligible.
@@ -3633,47 +3588,6 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
   // If IN_FALLBACK is valid then it means we're processing the
   // `_symbol_fallback` branch (see `grammar.js`).
   if (valid_symbols[IN_FALLBACK]) {
-    // There's a challenge when we have multiple elements inside an inline
-    // link:
-    //
-    //     [x](a_b_c_d_e)
-    //
-    // Because of the dynamic precedence treesitter will not parse this as a
-    // link but as some fallback characters and then some emphasis.
-    //
-    // To prevent this we don't allow the parsing of `(` when it's a fallback
-    // symbol if we can scan ahead and see that we should be able to parse it
-    // as a link, stopping the contained emphasis from being considered.
-    //
-    // This is done here at `[` as a fallback character so when we reach `(`
-    // we can abort and prune that branch (since we should parse it as a
-    // link).
-    if (inline_type == SQUARE_BRACKET_SPAN) {
-      update_square_bracket_lookahead_states(s, lexer, top);
-    }
-
-    // This is where we've reached the `(` in:
-    //
-    //     [x](a_b_c_d_e)
-    //
-    // and if `STATE_BRACKET_CAN_START_INLINE_LINK` is true then we should
-    // prune the branch and instead treat it as a link.
-    if (inline_type == PARENS_SPAN &&
-        (s->state & STATE_BRACKET_STARTS_INLINE_LINK)) {
-      return false;
-    }
-
-    // For spans `[text]{.class}` we use the same mechanism to solve
-    // precedence in this example:
-    //
-    //     [_]{.c}_
-    //
-    // Where we'll block at `{` if we should instead treat it as a span.
-    if (inline_type == CURLY_BRACKET_SPAN &&
-        (s->state & STATE_BRACKET_STARTS_SPAN)) {
-      return false;
-    }
-
     // If there's multiple valid opening spans, for example:
     //
     //      {_ {_ a_
@@ -3701,13 +3615,6 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
     lexer->result_symbol = token;
     return true;
   } else {
-    // Reset blocking states when the correct branch was chosen.
-    if (inline_type == PARENS_SPAN) {
-      s->state &= ~STATE_BRACKET_STARTS_INLINE_LINK;
-    } else if (inline_type == CURLY_BRACKET_SPAN) {
-      s->state &= ~STATE_BRACKET_STARTS_SPAN;
-    }
-
     InlineType to_push = inline_type;
 
     // Push the bracketed variant for emphasis/strong openers
@@ -3864,10 +3771,12 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   bool at_line_start = may_be_at_line_start(s, lexer) &&
                        lexer->get_column(lexer) == 0;
   bool after_marker = s->line_start == LINE_BEGINS_WITH_MARKER;
+  char pending_opener = pending_opener_marker(s->state);
   // Not in a scan for an error, whose state tells the parser if it moved on.
   if (!valid_symbols[ERROR]) {
     s->line_start =
         at_line_start ? line_start_next(lexer) : LINE_BEGINS_WITH_TEXT;
+    s->state &= ~STATE_PENDING_OPENER_MASK;
   }
   // Important to remember to skip all carriage returns.
   if (lexer->lookahead == '\r') {
@@ -4041,7 +3950,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   }
 
   if (valid_symbols[BRACKETED_TEXT_OPEN_CHECK] &&
-      parse_bracketed_text_open_check(s, lexer, valid_symbols)) {
+      parse_bracketed_text_open_check(s, lexer, valid_symbols,
+                                      pending_opener)) {
     return true;
   }
 
@@ -4594,12 +4504,6 @@ static void dump_scanner(Scanner *s) {
   printf("  block_quote_level: %u\n", s->block_quote_level);
   printf("  indent: %u\n", s->indent);
   printf("  state: %u\n", s->state);
-  if (s->state & STATE_BRACKET_STARTS_SPAN) {
-    printf("    STATE_BRACKET_STARTS_SPAN\n");
-  }
-  if (s->state & STATE_BRACKET_STARTS_INLINE_LINK) {
-    printf("    STATE_BRACKET_STARTS_INLINE_LINK\n");
-  }
   char pending = pending_opener_marker(s->state);
   if (pending != 0) {
     printf("    pending_opener: %c\n", pending);
