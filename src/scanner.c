@@ -2132,14 +2132,14 @@ static bool parse_heading(Scanner *s, TSLexer *lexer,
       lexer->result_symbol = HEADING_BEGIN;
       return true;
     }
-  } else if (hash_count == 0 && top_heading) {
-    // We didn't find any `#`, but we might be able to continue
-    // the heading lazily.
+  } else if (top_heading) {
+    // We didn't find any marker, but we might be able to continue
+    // the heading lazily. A `#` without a space after it is text.
 
     // We need to always provide a BLOCK_CLOSE to end headings.
     // We do this here, either when a blankline is followed or
     // by the end of a container block.
-    if (valid_symbols[BLOCK_CLOSE] &&
+    if (valid_symbols[BLOCK_CLOSE] && hash_count == 0 &&
         (scan_eof_or_blankline(s, lexer) ||
          scan_containing_block_closing_marker(s, lexer))) {
       remove_block(s);

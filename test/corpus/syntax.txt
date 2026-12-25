@@ -304,6 +304,32 @@ Heading: a number sign ends the file without a newline
       (marker)
       (content))))
 
+================================================================================
+Heading: continued by a number sign without a space
+================================================================================
+# a
+#b
+#
+
+# 
+#c
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)
+        (marker)))
+    (section_content))
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)))))
+
 ===============================================================================
 Heading: before list
 ===============================================================================
