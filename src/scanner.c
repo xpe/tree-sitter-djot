@@ -3717,6 +3717,12 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
+  // A verbatim may be the first thing in a span, as in "*`a`*". The marker of the
+  // span needs this check before the verbatim begins.
+  if (valid_symbols[NON_WHITESPACE_CHECK] && lexer->lookahead == '`' &&
+      check_non_whitespace(s, lexer)) {
+    return true;
+  }
   // Needs to be done before indented content spacer and list item continuation
   if (lexer->lookahead == '`' && parse_backtick(s, lexer, valid_symbols)) {
     return true;

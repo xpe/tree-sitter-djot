@@ -5385,6 +5385,88 @@ Verbatim: multiple
       (content)
       (verbatim_marker_end))))
 
+================================================================================
+Verbatim: at the start of a span
+================================================================================
+*`a`* _`b` c_ ^`d`^ ~`e`~
+
+{*`f`*} [_`g`_](h)
+
+*`i` j
+
+* `k`*
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (strong
+      (strong_begin)
+      (content
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))
+      (strong_end))
+    (emphasis
+      (emphasis_begin)
+      (content
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))
+      (emphasis_end))
+    (superscript
+      (superscript_begin)
+      (content
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))
+      (superscript_end))
+    (subscript
+      (subscript_begin)
+      (content
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))
+      (subscript_end)))
+  (paragraph
+    (strong
+      (strong_begin)
+      (content
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))
+      (strong_end))
+    (inline_link
+      (link_text
+        (emphasis
+          (emphasis_begin)
+          (content
+            (verbatim
+              (verbatim_marker_begin)
+              (content)
+              (verbatim_marker_end)))
+          (emphasis_end)))
+      (inline_link_destination)))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (list
+    (list_item
+      (list_marker_star)
+      (list_item_content
+        (paragraph
+          (verbatim
+            (verbatim_marker_begin)
+            (content)
+            (verbatim_marker_end)))))))
+
 ===============================================================================
 Verbatim: with hash
 ===============================================================================
