@@ -4,9 +4,7 @@ This is an experimental [Tree-sitter][] grammar for [Djot][].
 
 # Features
 
-Aims to be fully feature complete with the [Djot specification][] with one extra feature:
-
-- Parses standalone `TODO`, `NOTE` and `FIXME`.
+Aims to be fully feature complete with the [Djot specification][], without extensions.
 
 [Tree-sitter]: https://tree-sitter.github.io/tree-sitter/
 [Djot]: https://djot.net/

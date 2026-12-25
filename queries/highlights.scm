@@ -333,12 +333,6 @@
   (footnote_marker_end)
 ] @punctuation.bracket
 
-(todo) @comment.todo
-
-(note) @comment.note
-
-(fixme) @comment.error
-
 [
   (paragraph)
   (comment)

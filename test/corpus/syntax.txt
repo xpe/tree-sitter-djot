@@ -5889,30 +5889,7 @@ Don't consume `#` in heading parser code
       (verbatim_marker_end))))
 
 ===============================================================================
-Paragraph: todo note fixme
-===============================================================================
-Higlight TODO NOTE and FIXME
-
--------------------------------------------------------------------------------
-
-(document
-  (paragraph
-    (todo)
-    (note)
-    (fixme)))
-
-===============================================================================
-Paragraph: todo note fixme not inside words
-===============================================================================
-INFORMATION TODOS NOTED XINFO INFO1 WIPE FIXMEs XXXX ÅTODO TODOÅ
-
--------------------------------------------------------------------------------
-
-(document
-  (paragraph))
-
-===============================================================================
-Paragraph: todo note fixme next to punctuation
+Paragraph: todo note fixme are words like others
 ===============================================================================
 TODO: (NOTE) FIXME, XXX. _INFO_ [WIP](url)
 
@@ -5920,18 +5897,12 @@ TODO: (NOTE) FIXME, XXX. _INFO_ [WIP](url)
 
 (document
   (paragraph
-    (todo)
-    (note)
-    (fixme)
-    (note)
     (emphasis
       (emphasis_begin)
-      (content
-        (note))
+      (content)
       (emphasis_end))
     (inline_link
-      (link_text
-        (todo))
+      (link_text)
       (inline_link_destination))))
 
 ===============================================================================

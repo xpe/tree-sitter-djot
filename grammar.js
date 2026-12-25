@@ -468,7 +468,6 @@ export default grammar({
                 $.raw_inline,
                 $.symbol,
                 $.inline_comment,
-                $._todo_highlights,
                 // Text and the symbol fallback matches everything not matched elsewhere.
                 $._symbol_fallback,
                 $._text,
@@ -806,11 +805,6 @@ export default grammar({
         field("end_marker", alias($._verbatim_end, $.verbatim_marker_end)),
       ),
 
-    _todo_highlights: ($) => choice($.todo, $.note, $.fixme),
-    todo: (_) => choice("TODO", "WIP"),
-    note: (_) => choice("NOTE", "INFO", "XXX"),
-    fixme: (_) => "FIXME",
-
     // These exists to explicit trigger an LR collision with existing
     // prefixes. A collision isn't detected with a string and the
     // catch-all `_text` regex.
@@ -884,10 +878,8 @@ export default grammar({
     // It's a bit faster with repeat1 here.
     _text: ($) => repeat1(choice($._word, /\S/)),
 
-    // A run of letters and digits is one token, so that a todo highlight
-    // such as `INFO` isn't matched inside a longer word such as `INFORMATION`:
-    // the lexer prefers the longer match there, and prefers the string `INFO`
-    // to this regex when both match the whole word.
+    // A run of letters and digits is one token, because that makes parsing
+    // faster than a token for each character does.
     // `_` isn't included as it may open or close emphasis inside a word.
     _word: (_) => /[\p{L}\p{M}\p{N}]+/,
   },

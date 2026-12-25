@@ -272,10 +272,6 @@
           "named": true
         },
         {
-          "type": "fixme",
-          "named": true
-        },
-        {
           "type": "footnote",
           "named": true
         },
@@ -336,10 +332,6 @@
           "named": true
         },
         {
-          "type": "note",
-          "named": true
-        },
-        {
           "type": "paragraph",
           "named": true
         },
@@ -381,10 +373,6 @@
         },
         {
           "type": "thematic_break",
-          "named": true
-        },
-        {
-          "type": "todo",
           "named": true
         },
         {
@@ -949,10 +937,6 @@
           "named": true
         },
         {
-          "type": "fixme",
-          "named": true
-        },
-        {
           "type": "footnote_reference",
           "named": true
         },
@@ -993,10 +977,6 @@
           "named": true
         },
         {
-          "type": "note",
-          "named": true
-        },
-        {
           "type": "quotation_marks",
           "named": true
         },
@@ -1022,10 +1002,6 @@
         },
         {
           "type": "symbol",
-          "named": true
-        },
-        {
-          "type": "todo",
           "named": true
         },
         {
@@ -1251,10 +1227,6 @@
           "named": true
         },
         {
-          "type": "fixme",
-          "named": true
-        },
-        {
           "type": "footnote_reference",
           "named": true
         },
@@ -1295,10 +1267,6 @@
           "named": true
         },
         {
-          "type": "note",
-          "named": true
-        },
-        {
           "type": "quotation_marks",
           "named": true
         },
@@ -1324,10 +1292,6 @@
         },
         {
           "type": "symbol",
-          "named": true
-        },
-        {
-          "type": "todo",
           "named": true
         },
         {
@@ -1419,10 +1383,6 @@
           "named": true
         },
         {
-          "type": "fixme",
-          "named": true
-        },
-        {
           "type": "footnote_reference",
           "named": true
         },
@@ -1463,10 +1423,6 @@
           "named": true
         },
         {
-          "type": "note",
-          "named": true
-        },
-        {
           "type": "quotation_marks",
           "named": true
         },
@@ -1492,10 +1448,6 @@
         },
         {
           "type": "symbol",
-          "named": true
-        },
-        {
-          "type": "todo",
           "named": true
         },
         {
@@ -1782,11 +1734,6 @@
     }
   },
   {
-    "type": "note",
-    "named": true,
-    "fields": {}
-  },
-  {
     "type": "paragraph",
     "named": true,
     "fields": {
@@ -1846,10 +1793,6 @@
           "named": true
         },
         {
-          "type": "fixme",
-          "named": true
-        },
-        {
           "type": "footnote_reference",
           "named": true
         },
@@ -1890,10 +1833,6 @@
           "named": true
         },
         {
-          "type": "note",
-          "named": true
-        },
-        {
           "type": "quotation_marks",
           "named": true
         },
@@ -1919,10 +1858,6 @@
         },
         {
           "type": "symbol",
-          "named": true
-        },
-        {
-          "type": "todo",
           "named": true
         },
         {
@@ -2412,10 +2347,6 @@
           "named": true
         },
         {
-          "type": "fixme",
-          "named": true
-        },
-        {
           "type": "footnote_reference",
           "named": true
         },
@@ -2456,10 +2387,6 @@
           "named": true
         },
         {
-          "type": "note",
-          "named": true
-        },
-        {
           "type": "quotation_marks",
           "named": true
         },
@@ -2485,10 +2412,6 @@
         },
         {
           "type": "symbol",
-          "named": true
-        },
-        {
-          "type": "todo",
           "named": true
         },
         {
@@ -2603,10 +2526,6 @@
           "named": true
         },
         {
-          "type": "fixme",
-          "named": true
-        },
-        {
           "type": "footnote_reference",
           "named": true
         },
@@ -2647,10 +2566,6 @@
           "named": true
         },
         {
-          "type": "note",
-          "named": true
-        },
-        {
           "type": "quotation_marks",
           "named": true
         },
@@ -2679,10 +2594,6 @@
           "named": true
         },
         {
-          "type": "todo",
-          "named": true
-        },
-        {
           "type": "verbatim",
           "named": true
         }
@@ -2691,11 +2602,6 @@
   },
   {
     "type": "thematic_break",
-    "named": true,
-    "fields": {}
-  },
-  {
-    "type": "todo",
     "named": true,
     "fields": {}
   },
@@ -2798,27 +2704,7 @@
     "named": false
   },
   {
-    "type": "INFO",
-    "named": false
-  },
-  {
-    "type": "NOTE",
-    "named": false
-  },
-  {
-    "type": "TODO",
-    "named": false
-  },
-  {
-    "type": "WIP",
-    "named": false
-  },
-  {
     "type": "X",
-    "named": false
-  },
-  {
-    "type": "XXX",
     "named": false
   },
   {
@@ -2887,10 +2773,6 @@
   },
   {
     "type": "en_dash",
-    "named": true
-  },
-  {
-    "type": "fixme",
     "named": true
   },
   {

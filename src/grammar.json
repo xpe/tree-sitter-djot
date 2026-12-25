@@ -2042,10 +2042,6 @@
                     },
                     {
                       "type": "SYMBOL",
-                      "name": "_todo_highlights"
-                    },
-                    {
-                      "type": "SYMBOL",
                       "name": "_symbol_fallback"
                     },
                     {
@@ -3462,57 +3458,6 @@
           }
         }
       ]
-    },
-    "_todo_highlights": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "todo"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "note"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "fixme"
-        }
-      ]
-    },
-    "todo": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "TODO"
-        },
-        {
-          "type": "STRING",
-          "value": "WIP"
-        }
-      ]
-    },
-    "note": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "NOTE"
-        },
-        {
-          "type": "STRING",
-          "value": "INFO"
-        },
-        {
-          "type": "STRING",
-          "value": "XXX"
-        }
-      ]
-    },
-    "fixme": {
-      "type": "STRING",
-      "value": "FIXME"
     },
     "_symbol_fallback": {
       "type": "CHOICE",
