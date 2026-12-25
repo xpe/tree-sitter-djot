@@ -364,8 +364,7 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
 static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                    LineScan *line);
 static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
-static uint8_t consume_line_with_char_or_whitespace(Scanner *s, TSLexer *lexer,
-                                                    char c);
+static bool scan_rest_of_thematic_break(Scanner *s, TSLexer *lexer);
 static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
 
 #ifdef DJOT_SCANNER_DEBUG
@@ -956,19 +955,6 @@ static bool parse_code_block_begin_or_verbatim(Scanner *s, TSLexer *lexer,
   return false;
 }
 
-// Scan a '+ ' or similar. A bullet may also end the file, but not its line.
-static bool scan_bullet_list_marker(Scanner *s, TSLexer *lexer, char marker) {
-  if (lexer->lookahead != marker) {
-    return false;
-  }
-  advance(s, lexer);
-  if (lexer->lookahead != ' ') {
-    return lexer->eof(lexer);
-  }
-  advance(s, lexer);
-  return true;
-}
-
 // Scan a `> ` or `>\n`, or a `>` that ends the file.
 static bool scan_block_quote_marker(Scanner *s, TSLexer *lexer,
                                     bool *ending_newline) {
@@ -1317,7 +1303,7 @@ static TokenType scan_ordered_list_marker_token(Scanner *s, TSLexer *lexer) {
     return res;
   }
 
-  return scan_marker_end(s, lexer) ? res : IGNORED;
+  return is_whitespace_or_end_next(lexer) ? res : IGNORED;
 }
 
 // Scans a task marker box, e.g. `[x] `, which may also end its line.
@@ -1345,9 +1331,13 @@ static bool may_begin_item(Scanner *s) {
 }
 
 // Begin an item of a list, whose marker takes up `width` columns with the
-// spaces after it. A list at the top is between two items, so the item continues
-// it. Otherwise the item begins a list, which may be inside an open item.
-static void begin_item(Scanner *s, BlockType type, uint8_t width) {
+// whitespace after it. A list at the top is between two items, so the item
+// continues it. Otherwise the item begins a list, which may be inside an open item.
+//
+// The marker of every container takes in all the whitespace after it, or a token
+// right after the marker does. So the scans for the block that the rest of the line
+// begins read its first mark, and `s->indent` is the column of that mark.
+static void begin_item(Scanner *s, BlockType type, uint32_t width) {
   Block *top = peek_block(s);
   if (top && is_list(top->type)) {
     top->type = type;
@@ -1363,7 +1353,9 @@ static bool handle_ordered_list_marker(Scanner *s, TSLexer *lexer,
                                        const bool *valid_symbols,
                                        TokenType marker) {
   if (marker != IGNORED && valid_symbols[marker] && may_begin_item(s)) {
-    begin_item(s, list_marker_to_block(marker), s->advanced);
+    uint32_t width = s->advanced;
+    width += consume_whitespace(s, lexer);
+    begin_item(s, list_marker_to_block(marker), width);
     lexer->result_symbol = marker;
     lexer->mark_end(lexer);
     return true;
@@ -1372,31 +1364,23 @@ static bool handle_ordered_list_marker(Scanner *s, TSLexer *lexer,
   }
 }
 
-// Consumes until newline or eof, only allowing 'c' or whitespace.
-// Returns the number of 'c' encountered (0 if any other character is
-// encountered).
-static uint8_t consume_line_with_char_or_whitespace(Scanner *s, TSLexer *lexer,
-                                                    char c) {
-  uint8_t seen = 0;
-  while (!lexer->eof(lexer)) {
-    if (lexer->lookahead == c) {
-      ++seen;
-      advance(s, lexer);
-    } else if (lexer->lookahead == ' ') {
-      advance(s, lexer);
-    } else if (lexer->lookahead == '\r') {
-      advance(s, lexer);
-    } else if (lexer->lookahead == '\n') {
-      return seen;
-    } else {
-      return 0;
+// Scan the rest of a line from after its first `-` or `*`. The line is a thematic
+// break if it has at least three of these marks, in any mix, and nothing else but
+// whitespace.
+static bool scan_rest_of_thematic_break(Scanner *s, TSLexer *lexer) {
+  uint8_t marks = 1;
+  for (;;) {
+    consume_whitespace(s, lexer);
+    if (lexer->lookahead != '-' && lexer->lookahead != '*') {
+      return marks >= 3 && scan_rest_is_blank(s, lexer);
     }
+    advance(s, lexer);
+    marks = add_columns(marks, 1);
   }
-  return seen;
 }
 
 // Either parse a list item marker (like '- ') or a thematic break
-// (like '- - -').
+// (like '- - -'). A `thematic_break_type` of `IGNORED` is never valid.
 static bool parse_list_marker_or_thematic_break(
     Scanner *s, TSLexer *lexer, const bool *valid_symbols, char marker,
     TokenType marker_type, BlockType list_type, TokenType thematic_break_type) {
@@ -1410,54 +1394,35 @@ static bool parse_list_marker_or_thematic_break(
 #endif
   advance(s, lexer);
 
-  // We should prioritize a thematic break over lists.
-  // We need to remember if a '- ' is found, which means we can open a list. A '-'
-  // may also end the file, but not its line.
+  // A '- ' may open a list. A '-' may also end the file, but not its line.
   bool can_be_list_marker =
       (valid_symbols[marker_type] || valid_symbols[LIST_MARKER_TASK_BEGIN]) &&
       may_begin_item(s) && (lexer->lookahead == ' ' || lexer->eof(lexer));
-
-  // We have now checked the two first characters.
-  uint32_t marker_count = lexer->lookahead == marker ? 2 : 1;
-
-  bool can_be_thematic_break = valid_symbols[thematic_break_type] &&
-                               (marker_count == 2 || lexer->lookahead == ' ');
-
-  // We might have scanned a '- ', we need to mark the end here
-  // so we can go back to simply returning a list marker that
-  // only consumes these two characters.
-  advance(s, lexer);
+  // The scans below look further ahead than the end of a list's marker.
+  uint32_t width = 1 + consume_whitespace(s, lexer);
   lexer->mark_end(lexer);
-  uint32_t marker_end = s->advanced;
 
-  // Check a thematic break that can span the entire line.
-  if (can_be_thematic_break) {
-    marker_count += consume_line_with_char_or_whitespace(s, lexer, marker);
-    if (marker_count >= 3) {
-      lexer->result_symbol = thematic_break_type;
-      lexer->mark_end(lexer);
+  if (lexer->lookahead == '[') {
+    // The box of a task has tokens of its own, and comes after a single space.
+    if (can_be_list_marker && valid_symbols[LIST_MARKER_TASK_BEGIN] &&
+        width == 2 && scan_task_list_marker(s, lexer)) {
+      begin_item(s, LIST_TASK, 5 + consume_whitespace(s, lexer));
+      lexer->result_symbol = LIST_MARKER_TASK_BEGIN;
       return true;
     }
+  } else if (valid_symbols[thematic_break_type] &&
+             scan_rest_of_thematic_break(s, lexer)) {
+    // A line such as '- - -' is no list.
+    lexer->result_symbol = thematic_break_type;
+    lexer->mark_end(lexer);
+    return true;
   }
 
-  if (can_be_list_marker) {
-    // The look for a thematic break may have passed another marker, and then a
-    // box belongs to that one, as in `- - [ ] a`.
-    if (valid_symbols[LIST_MARKER_TASK_BEGIN] && s->advanced == marker_end) {
-      if (scan_task_list_marker(s, lexer)) {
-        begin_item(s, LIST_TASK, 5 + consume_whitespace(s, lexer));
-        lexer->result_symbol = LIST_MARKER_TASK_BEGIN;
-        return true;
-      }
-    }
-
-    if (valid_symbols[marker_type]) {
-      begin_item(s, list_type, 2);
-      lexer->result_symbol = marker_type;
-      return true;
-    }
+  if (can_be_list_marker && valid_symbols[marker_type]) {
+    begin_item(s, list_type, width);
+    lexer->result_symbol = marker_type;
+    return true;
   }
-
   return false;
 }
 
@@ -1643,32 +1608,9 @@ static bool parse_star(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
 }
 
 static bool parse_plus(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
-  if (!valid_symbols[LIST_MARKER_PLUS] &&
-      !valid_symbols[LIST_MARKER_TASK_BEGIN]) {
-    return false;
-  }
-  if (!may_begin_item(s) || !scan_bullet_list_marker(s, lexer, '+')) {
-    return false;
-  }
-
-  // We should only consume '+ '.
-  lexer->mark_end(lexer);
-
-  if (valid_symbols[LIST_MARKER_TASK_BEGIN]) {
-    if (scan_task_list_marker(s, lexer)) {
-      begin_item(s, LIST_TASK, 5 + consume_whitespace(s, lexer));
-      lexer->result_symbol = LIST_MARKER_TASK_BEGIN;
-      return true;
-    }
-  }
-
-  if (valid_symbols[LIST_MARKER_PLUS]) {
-    begin_item(s, LIST_PLUS, 2);
-    lexer->result_symbol = LIST_MARKER_PLUS;
-    return true;
-  }
-
-  return false;
+  return parse_list_marker_or_thematic_break(s, lexer, valid_symbols, '+',
+                                             LIST_MARKER_PLUS, LIST_PLUS,
+                                             IGNORED);
 }
 
 // Scan what follows the colons of a div's fence: at most the name of a class. With
@@ -1697,7 +1639,7 @@ static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
   if (is_whitespace_or_end_next(lexer)) {
     // Found a `: ` or a `:` that ends its line, can only be a list.
     if (valid_symbols[LIST_MARKER_DEFINITION] && may_begin_item(s)) {
-      begin_item(s, LIST_DEFINITION, 2);
+      begin_item(s, LIST_DEFINITION, 1 + consume_whitespace(s, lexer));
       lexer->result_symbol = LIST_MARKER_DEFINITION;
       lexer->mark_end(lexer);
       return true;
@@ -2272,13 +2214,14 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                           : marker == '*' ? LIST_MARKER_STAR
                                           : LIST_MARKER_PLUS;
       advance(s, lexer);
-      if (scan_task_list_marker(s, lexer)) {
-        line->list_marker = LIST_MARKER_TASK_BEGIN;
+      if (lexer->lookahead == '[') {
+        if (scan_task_list_marker(s, lexer)) {
+          line->list_marker = LIST_MARKER_TASK_BEGIN;
+        }
         break;
       }
     }
-    if (marker != '+' &&
-        consume_line_with_char_or_whitespace(s, lexer, marker) >= 2) {
+    if (marker != '+' && scan_rest_of_thematic_break(s, lexer)) {
       found = true;
       line->list_marker = IGNORED;
     }
@@ -3662,18 +3605,17 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     }
     break;
   case '-':
-    if (parse_dash(s, lexer, valid_symbols)) {
-      return true;
-    }
-    break;
   case '*':
-    if (parse_star(s, lexer, valid_symbols)) {
+  case '+':
+    begin = s->advanced;
+    if (lexer->lookahead == '-'   ? parse_dash(s, lexer, valid_symbols)
+        : lexer->lookahead == '*' ? parse_star(s, lexer, valid_symbols)
+                                  : parse_plus(s, lexer, valid_symbols)) {
       return true;
     }
-    break;
-  case '+':
-    if (parse_plus(s, lexer, valid_symbols)) {
-      return true;
+    // The mark is text, as in `*a`, and so is what this scan has passed after it.
+    if (s->advanced > begin) {
+      return false;
     }
     break;
   case '|':

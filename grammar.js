@@ -30,7 +30,9 @@ export default grammar({
         optional($._block_quote_prefix),
         choice($.heading, $._block_element, $._newline),
       ),
-    _block_element: ($) =>
+    _block_element: ($) => choice($._marked_block, $._paragraph),
+    // The blocks that a marker begins, where any other text begins a paragraph.
+    _marked_block: ($) =>
       choice(
         $.list,
         $.table,
@@ -42,7 +44,6 @@ export default grammar({
         $.block_quote,
         $.link_reference_definition,
         $.block_attribute,
-        $._paragraph,
       ),
 
     // Section should end by a new header with the same or fewer amount of '#'.
@@ -149,32 +150,35 @@ export default grammar({
         field("marker", $.list_marker_definition),
         choice(
           seq(
-            field("term", alias($._paragraph_content, $.term)),
-            choice($._eof_or_newline, $._close_paragraph),
-          ),
-          // A marker that ends its line has no term. The definition begins on a
-          // line below it, and a blank line may come first, as after a term.
-          seq(
-            choice($._newline, $._eof_or_newline),
-            optional($._eof_or_newline),
-          ),
-        ),
-        field(
-          "definition",
-          alias(
-            optional(
-              repeat(
-                seq(
-                  optional($._block_quote_prefix),
-                  $._list_item_continuation,
-                  $._block_with_heading,
-                ),
+            choice(
+              seq(
+                field("term", alias($._paragraph_content, $.term)),
+                choice($._eof_or_newline, $._close_paragraph),
+              ),
+              // A marker that ends its line has no term. The definition begins on
+              // a line below it, and a blank line may come first, as after a term.
+              seq(
+                choice($._newline, $._eof_or_newline),
+                optional($._eof_or_newline),
               ),
             ),
-            $.definition,
+            field(
+              "definition",
+              alias(repeat($._definition_block), $.definition),
+            ),
           ),
+          // Only a paragraph is a term. Another block begins the definition.
+          field("definition", alias($._definition_without_term, $.definition)),
         ),
         $._list_item_end,
+      ),
+    _definition_without_term: ($) =>
+      seq(choice($.heading, $._marked_block), repeat($._definition_block)),
+    _definition_block: ($) =>
+      seq(
+        optional($._block_quote_prefix),
+        $._list_item_continuation,
+        $._block_with_heading,
       ),
 
     list_item_content: ($) =>

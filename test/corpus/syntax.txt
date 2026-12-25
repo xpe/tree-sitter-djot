@@ -2251,6 +2251,22 @@ After
   (thematic_break)
   (paragraph))
 
+================================================================================
+Thematic break: dashes and stars, with spaces and tabs
+================================================================================
+-  ***
+
+*-*
+
+- 	* -
+
+--------------------------------------------------------------------------------
+
+(document
+  (thematic_break)
+  (thematic_break)
+  (thematic_break))
+
 ===============================================================================
 Link reference definition: simple
 ===============================================================================
@@ -3063,6 +3079,26 @@ Block attribute: comment closed early by nested bracket
       (comment
         (content))))
   (paragraph))
+
+================================================================================
+Block attribute: after a list marker and two spaces
+================================================================================
+-  {.a}
+   # b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (block_attribute
+          (args
+            (class)))
+        (heading
+          (marker)
+          (content))))))
 
 ===============================================================================
 Block attribute: trailing text inside list item
@@ -6358,6 +6394,193 @@ List: an item begins with a task
               (paragraph))))))))
 
 ================================================================================
+List: a code block after a marker and two spaces
+================================================================================
+1.  ```sh
+    a
+    ```
+2.  b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (code_block
+          (code_block_marker_begin)
+          (language)
+          (code)
+          (code_block_marker_end))))
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (paragraph)))))
+
+================================================================================
+List: a block after a marker and more spaces than one, or a tab
+================================================================================
+-   > a
+-  # b
+-  | c |
+-  [d]: e
+-  :::
+   f
+   :::
+- 	# g
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (block_quote
+          (block_quote_marker)
+          (content
+            (paragraph)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (heading
+          (marker)
+          (content))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (link_reference_definition
+          (link_label)
+          (link_destination))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (div
+          (div_marker_begin)
+          (content
+            (paragraph))
+          (div_marker_end))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (heading
+          (marker)
+          (content))))))
+
+================================================================================
+List: a list after a marker and several spaces
+================================================================================
+-   - a
+    - b
+- c
+
+1.  - d
+
++  1. e
+   2. f
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph)))
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph))))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph))))
+  (list
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph)))))))
+  (list
+    (list_item
+      (list_marker_plus)
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_decimal_period)
+            (list_item_content
+              (paragraph)))
+          (list_item
+            (list_marker_decimal_period)
+            (list_item_content
+              (paragraph))))))))
+
+================================================================================
+List: a definition begins with a block
+================================================================================
+:  # a
+
+   b
+: > c
+: d
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_definition)
+      (definition
+        (heading
+          (marker)
+          (content))
+        (paragraph)))
+    (list_item
+      (list_marker_definition)
+      (definition
+        (block_quote
+          (block_quote_marker)
+          (content
+            (paragraph)))))
+    (list_item
+      (list_marker_definition)
+      (term))))
+
+================================================================================
+List: a bracket and dashes after a marker are text
+================================================================================
+- a
+- [---
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph
+          (em_dash))))))
+
+================================================================================
 List: a thematic break of the marker of the list ends it
 ================================================================================
 * a
@@ -6648,6 +6871,39 @@ Table: inside blockquote followed by paragraph
           (table_cell)))
       (block_quote_marker)
       (paragraph))))
+
+================================================================================
+Table: a second row in a definition
+================================================================================
+: a
+
+  | b |
+  | c |
+
+: | d |
+  | e |
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_definition)
+      (term)
+      (definition
+        (table
+          (table_row
+            (table_cell))
+          (table_row
+            (table_cell)))))
+    (list_item
+      (list_marker_definition)
+      (definition
+        (table
+          (table_row
+            (table_cell))
+          (table_row
+            (table_cell)))))))
 
 ================================================================================
 Table: spaces after a row
@@ -8433,6 +8689,29 @@ Verbatim: at the start of a span
             (verbatim_marker_begin)
             (content)
             (verbatim_marker_end)))))))
+
+================================================================================
+Verbatim: a backslash ends its first line, right after a bullet
+================================================================================
+-`\
+a`
+
+*`\
+b`
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))))
 
 ================================================================================
 Verbatim: a marker of a list after an indented backtick begins no list
