@@ -60,7 +60,6 @@ typedef enum {
   FOOTNOTE_CONTINUATION,
   FOOTNOTE_END,
   LINK_REF_DEF_MARK_BEGIN,
-  LINK_REF_DEF_LABEL_END,
   TABLE_HEADER_BEGIN,
   TABLE_SEPARATOR_BEGIN,
   TABLE_ROW_BEGIN,
@@ -184,10 +183,6 @@ typedef struct {
   // has 0, as the blocks that are no containers do.
   uint8_t strip;
 } Block;
-
-// The `data` of a link reference definition, in its label and after it.
-static const uint8_t DEFINITION_LABEL = 0;
-static const uint8_t DEFINITION_ADDRESS = 1;
 
 typedef enum {
   VERBATIM,
@@ -872,17 +867,7 @@ static void forget_closers(Scanner *s) {
 }
 
 static bool disallow_newline(Block *top) {
-  if (!top)
-    return false;
-
-  switch (top->type) {
-  case TABLE_ROW:
-    return true;
-  case LINK_REF_DEF:
-    return top->data == DEFINITION_LABEL;
-  default:
-    return false;
-  }
+  return top && top->type == TABLE_ROW;
 }
 
 static Block *find_block(Scanner *s, BlockType type) {
@@ -1665,122 +1650,51 @@ static bool parse_list_marker_or_thematic_break(
   return false;
 }
 
-static bool scan_verbatim_to_end_no_newline(Scanner *s, TSLexer *lexer) {
-  uint8_t tick_count = consume_chars(s, lexer, '`');
-  if (tick_count == 0) {
-    return false;
-  }
-  while (!lexer->eof(lexer)) {
-    switch (lexer->lookahead) {
-    case '\\':
-      advance(s, lexer);
-      advance(s, lexer);
-      break;
-    case '`':
-      if (consume_chars(s, lexer, '`') == tick_count) {
-        return true;
-      }
-      break;
-    case '\n':
-      return false;
-    default:
-      advance(s, lexer);
-    }
-  }
-  return false;
+// How many bytes does a character take up in UTF-8?
+static uint32_t count_bytes(int32_t c) {
+  return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
 }
 
-static bool scan_ref_def(Scanner *s, TSLexer *lexer) {
-  // Link label in a definition can be any inline except newlines.
-  while (!lexer->eof(lexer) && lexer->lookahead != ']') {
-    switch (lexer->lookahead) {
-    case '\\':
-      advance(s, lexer);
-      advance(s, lexer);
-      break;
-    case '\n':
-      return false;
-    case '`':
-      // We must have ending ticks for this to be a valid label.
-      if (!scan_verbatim_to_end_no_newline(s, lexer)) {
-        return false;
-      }
-      break;
-    default:
-      advance(s, lexer);
+// Scan a definition from after its `[` to after its `]:`. The label of a link or of a
+// footnote ends at the first `]` of its line. It has no markup, so a `]` ends it after
+// a backslash and between backticks too, and it may have a `[`.
+//
+// Returns how many bytes follow the `[`, or 0 if it begins no definition.
+static uint32_t scan_definition_marker(Scanner *s, TSLexer *lexer) {
+  uint32_t bytes = 0;
+  if (lexer->lookahead == '^') {
+    advance(s, lexer);
+    ++bytes;
+    // The label of a footnote isn't empty.
+    if (lexer->lookahead == ']') {
+      return 0;
     }
   }
-
-  if (lexer->lookahead != ']') {
-    return false;
+  while (lexer->lookahead != ']') {
+    if (lexer->lookahead == '\n' || lexer->eof(lexer)) {
+      return 0;
+    }
+    bytes += count_bytes(lexer->lookahead);
+    advance(s, lexer);
   }
   advance(s, lexer);
   if (lexer->lookahead != ':') {
-    return false;
+    return 0;
   }
+  // Nothing has to follow the colon.
   advance(s, lexer);
-
-  // Don't actually have to have anything else after the colon.
-  return true;
+  return bytes + 2;
 }
 
 static bool parse_ref_def_begin(Scanner *s, TSLexer *lexer,
                                 const bool *valid_symbols) {
-  if (!valid_symbols[LINK_REF_DEF_MARK_BEGIN]) {
-    return false;
-  }
-  if (!scan_ref_def(s, lexer)) {
+  if (!valid_symbols[LINK_REF_DEF_MARK_BEGIN] ||
+      scan_definition_marker(s, lexer) == 0) {
     return false;
   }
 
-  push_block(s, LINK_REF_DEF, DEFINITION_LABEL);
+  push_block(s, LINK_REF_DEF, 0);
   lexer->result_symbol = LINK_REF_DEF_MARK_BEGIN;
-  return true;
-}
-
-static bool parse_link_ref_def_label_end(Scanner *s, TSLexer *lexer) {
-  if (lexer->lookahead != ']') {
-    return false;
-  }
-  Block *top = peek_block(s);
-  if (!top || top->type != LINK_REF_DEF) {
-    return false;
-  }
-
-  // Prevent inline from reaching outside of the link label.
-  if (has_open_element(s)) {
-    return false;
-  }
-
-  top->data = DEFINITION_ADDRESS;
-  lexer->result_symbol = LINK_REF_DEF_LABEL_END;
-  return true;
-}
-
-static bool scan_footnote_begin(Scanner *s, TSLexer *lexer) {
-  if (lexer->lookahead != '^') {
-    return false;
-  }
-  advance(s, lexer);
-
-  // Identifier can have surrounding whitespace
-  consume_whitespace(s, lexer);
-  if (!scan_identifier(s, lexer)) {
-    return false;
-  }
-  consume_whitespace(s, lexer);
-
-  // Scan `]:`
-  if (lexer->lookahead != ']') {
-    return false;
-  }
-  advance(s, lexer);
-  if (lexer->lookahead != ':') {
-    return false;
-  }
-  advance(s, lexer);
-
-  // Don't actually have to have anything else after the colon.
   return true;
 }
 
@@ -1789,12 +1703,13 @@ static bool parse_footnote_begin(Scanner *s, TSLexer *lexer,
   if (!valid_symbols[FOOTNOTE_MARK_BEGIN] || !may_begin_item(s)) {
     return false;
   }
-  if (!scan_footnote_begin(s, lexer)) {
+  uint32_t bytes = scan_definition_marker(s, lexer);
+  if (bytes == 0) {
     return false;
   }
 
   if (!valid_symbols[IN_FALLBACK]) {
-    uint32_t width = s->advanced;
+    uint32_t width = 1 + bytes;
     push_container(s, FOOTNOTE, s->indent + 1, width);
     s->indent = add_columns(s->indent, width + consume_whitespace(s, lexer));
   }
@@ -2524,8 +2439,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
     return START_PARAGRAPH;
   case '[':
     advance(s, lexer);
-    found = lexer->lookahead == '^' ? scan_footnote_begin(s, lexer)
-                                    : scan_ref_def(s, lexer);
+    found = scan_definition_marker(s, lexer) > 0;
     break;
   case '{': {
     // Text may follow a block attribute, but such a line is a paragraph.
@@ -3840,9 +3754,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // marker of an item. So they begin no paragraph. In a definition, they are no part
   // of its address. Before text, the spaces are a token of their own, and no token of
   // this scanner begins with them.
-  bool in_address = top && top->type == LINK_REF_DEF &&
-                    top->data == DEFINITION_ADDRESS &&
-                    valid_symbols[EOF_OR_NEWLINE];
+  bool in_address =
+      top && top->type == LINK_REF_DEF && valid_symbols[EOF_OR_NEWLINE];
   if (!at_line_start && (valid_symbols[NEWLINE] || in_address) &&
       check_inline_whitespace(lexer)) {
     return scan_rest_is_blank(s, lexer) &&
@@ -3926,10 +3839,6 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // The newline at the end of the paragraph's text has decided that it ends.
   if (valid_symbols[CLOSE_PARAGRAPH] && !has_open_element(s)) {
     lexer->result_symbol = CLOSE_PARAGRAPH;
-    return true;
-  }
-  if (valid_symbols[LINK_REF_DEF_LABEL_END] &&
-      parse_link_ref_def_label_end(s, lexer)) {
     return true;
   }
 
@@ -4302,8 +4211,6 @@ static char *token_type_s(TokenType t) {
     return "FOOTNOTE_END";
   case LINK_REF_DEF_MARK_BEGIN:
     return "LINK_REF_DEF_MARK_BEGIN";
-  case LINK_REF_DEF_LABEL_END:
-    return "LINK_REF_DEF_LABEL_END";
   case TABLE_HEADER_BEGIN:
     return "TABLE_HEADER_BEGIN";
   case TABLE_SEPARATOR_BEGIN:
@@ -4568,7 +4475,6 @@ static void dump_some_valid_symbols(const bool *valid_symbols) {
     case NEWLINE:
     case NEWLINE_INLINE:
     case LINK_REF_DEF_MARK_BEGIN:
-    case LINK_REF_DEF_LABEL_END:
     case SQUARE_BRACKET_SPAN_MARK_BEGIN:
     case SQUARE_BRACKET_SPAN_END:
       // case TABLE_HEADER_BEGIN:

@@ -1059,36 +1059,17 @@
           "name": "footnote_marker_begin"
         },
         {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_whitespace1"
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        },
-        {
           "type": "FIELD",
           "name": "label",
           "content": {
-            "type": "SYMBOL",
-            "name": "reference_label"
-          }
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
+            "type": "ALIAS",
+            "content": {
               "type": "SYMBOL",
-              "name": "_whitespace1"
+              "name": "_definition_label"
             },
-            {
-              "type": "BLANK"
-            }
-          ]
+            "named": true,
+            "value": "reference_label"
+          }
         },
         {
           "type": "ALIAS",
@@ -1887,7 +1868,7 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_inline"
+                  "name": "_definition_label"
                 },
                 "named": true,
                 "value": "link_label"
@@ -1897,10 +1878,6 @@
               "type": "BLANK"
             }
           ]
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_link_ref_def_label_end"
         },
         {
           "type": "STRING",
@@ -1964,6 +1941,13 @@
           "name": "_block_close"
         }
       ]
+    },
+    "_definition_label": {
+      "type": "IMMEDIATE_TOKEN",
+      "content": {
+        "type": "PATTERN",
+        "value": "[^\\]\\n]+"
+      }
     },
     "link_destination": {
       "type": "SEQ",
@@ -4808,10 +4792,6 @@
     {
       "type": "SYMBOL",
       "name": "_link_ref_def_mark_begin"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_link_ref_def_label_end"
     },
     {
       "type": "SYMBOL",

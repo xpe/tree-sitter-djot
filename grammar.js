@@ -263,9 +263,7 @@ export default grammar({
       seq(
         $._footnote_mark_begin,
         $.footnote_marker_begin,
-        optional($._whitespace1),
-        field("label", $.reference_label),
-        optional($._whitespace1),
+        field("label", alias($._definition_label, $.reference_label)),
         alias("]:", $.footnote_marker_end),
         $._whitespace,
         // Without content, the file ends right after the marker.
@@ -416,8 +414,7 @@ export default grammar({
       seq(
         $._link_ref_def_mark_begin,
         "[",
-        optional(field("label", alias($._inline, $.link_label))),
-        $._link_ref_def_label_end,
+        optional(field("label", alias($._definition_label, $.link_label))),
         "]",
         ":",
         optional($._whitespace1),
@@ -432,6 +429,8 @@ export default grammar({
         $._eof_or_newline,
         $._block_close,
       ),
+    // The label of a link or a footnote has no markup, and ends at the first `]`.
+    _definition_label: (_) => token.immediate(/[^\]\n]+/),
     // Its lines may have spaces too. It goes on over the lines below that begin with
     // a space, also where such a line would begin another block.
     link_destination: ($) =>
@@ -1158,16 +1157,9 @@ export default grammar({
     $._footnote_mark_begin,
     $._footnote_continuation,
     $._footnote_end,
-    // Link reference definitions needs to make sure
-    // that inline content doesn't escape the label brackets
-    // or continue into other lines, like this:
-    //
-    //    [one_]: /can_have_many_underscores_in_url
-    //    [two_]: /should_not_be_emphasis
-    //
-    // The above should be two definitions, not a paragraph with emphasis.
+    // Begins a link reference definition where the line has a label and a colon.
+    // Otherwise the `[` begins text.
     $._link_ref_def_mark_begin,
-    $._link_ref_def_label_end,
     // Table begin consumes a `|` if the row is a valid table row.
     // In Djot the number of table cells don't have to match for in the table.
     // The different types are here to let the scanner take care of the detection
