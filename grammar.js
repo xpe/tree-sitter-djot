@@ -449,57 +449,61 @@ export default grammar({
           $.span,
           // Parse standalone attributes (`text {.c}`) too.
           $._standalone_inline_attribute,
-          seq(
-            choice(
-              $._smart_punctuation,
-              $.backslash_escape,
-              $.hard_line_break,
-              // Elements containing other inline elements needs to have the same precedence level
-              // so we can choose the element that's closed first.
-              //
-              // For example:
-              //
-              //     *[x](y*)
-              //
-              // Should parse a strong element instead of a link because it's closed before the link.
-              //
-              // They also need a higher precedence than the fallback tokens so that:
-              //
-              //     _a_
-              //
-              // Is parsed as emphasis instead of just text with `_symbol_fallback` tokens.
-              prec.dynamic(ELEMENT_PRECEDENCE, $.emphasis),
-              prec.dynamic(ELEMENT_PRECEDENCE, $.strong),
-              prec.dynamic(ELEMENT_PRECEDENCE, $.highlighted),
-              prec.dynamic(ELEMENT_PRECEDENCE, $.superscript),
-              prec.dynamic(ELEMENT_PRECEDENCE, $.subscript),
-              prec.dynamic(ELEMENT_PRECEDENCE, $.insert),
-              prec.dynamic(ELEMENT_PRECEDENCE, $.delete),
-              prec.dynamic(ELEMENT_PRECEDENCE, $.footnote_reference),
-              prec.dynamic(ELEMENT_PRECEDENCE, $._image),
-              prec.dynamic(ELEMENT_PRECEDENCE, $._link),
-              $.autolink,
-              $.verbatim,
-              alias($.inline_math, $.math),
-              $.raw_inline,
-              $.symbol,
-              $.inline_comment,
-              $._todo_highlights,
-              // Text and the symbol fallback matches everything not matched elsewhere.
-              $._symbol_fallback,
-              $._text,
-            ),
-            optional(
-              // We need a separate fallback token for the opening `{`
-              // for the parser to recognize the conflict.
+          // A `{` right after an element belongs to it, so prefer that to a new
+          // element that begins with the `{`.
+          prec.right(
+            seq(
               choice(
-                // Use precedence for inline attribute as well to allow
-                // closure before other elements.
-                prec.dynamic(
-                  2 * ELEMENT_PRECEDENCE,
-                  field("attribute", $.inline_attribute),
+                $._smart_punctuation,
+                $.backslash_escape,
+                $.hard_line_break,
+                // Elements containing other inline elements needs to have the same precedence level
+                // so we can choose the element that's closed first.
+                //
+                // For example:
+                //
+                //     *[x](y*)
+                //
+                // Should parse a strong element instead of a link because it's closed before the link.
+                //
+                // They also need a higher precedence than the fallback tokens so that:
+                //
+                //     _a_
+                //
+                // Is parsed as emphasis instead of just text with `_symbol_fallback` tokens.
+                prec.dynamic(ELEMENT_PRECEDENCE, $.emphasis),
+                prec.dynamic(ELEMENT_PRECEDENCE, $.strong),
+                prec.dynamic(ELEMENT_PRECEDENCE, $.highlighted),
+                prec.dynamic(ELEMENT_PRECEDENCE, $.superscript),
+                prec.dynamic(ELEMENT_PRECEDENCE, $.subscript),
+                prec.dynamic(ELEMENT_PRECEDENCE, $.insert),
+                prec.dynamic(ELEMENT_PRECEDENCE, $.delete),
+                prec.dynamic(ELEMENT_PRECEDENCE, $.footnote_reference),
+                prec.dynamic(ELEMENT_PRECEDENCE, $._image),
+                prec.dynamic(ELEMENT_PRECEDENCE, $._link),
+                $.autolink,
+                $.verbatim,
+                alias($.inline_math, $.math),
+                $.raw_inline,
+                $.symbol,
+                $.inline_comment,
+                $._todo_highlights,
+                // Text and the symbol fallback matches everything not matched elsewhere.
+                $._symbol_fallback,
+                $._text,
+              ),
+              optional(
+                // We need a separate fallback token for the opening `{`
+                // for the parser to recognize the conflict.
+                choice(
+                  // Use precedence for inline attribute as well to allow
+                  // closure before other elements.
+                  prec.dynamic(
+                    2 * ELEMENT_PRECEDENCE,
+                    field("attribute", $.inline_attribute),
+                  ),
+                  $._curly_bracket_span_fallback,
                 ),
-                $._curly_bracket_span_fallback,
               ),
             ),
           ),
@@ -702,12 +706,20 @@ export default grammar({
       ),
     _bracketed_text_begin: (_) => "[",
 
+    // The `{` after the space may also be text, as in `a {b} c`. Prefer to take
+    // the space and the `{` together here to a space on its own.
     _standalone_inline_attribute: ($) =>
-      seq(
-        $._whitespace1,
-        prec.dynamic(
-          2 * ELEMENT_PRECEDENCE,
-          field("attribute", $.inline_attribute),
+      prec(
+        1,
+        seq(
+          $._whitespace1,
+          choice(
+            prec.dynamic(
+              2 * ELEMENT_PRECEDENCE,
+              field("attribute", $.inline_attribute),
+            ),
+            $._curly_bracket_span_fallback,
+          ),
         ),
       ),
 
@@ -854,10 +866,12 @@ export default grammar({
         seq("![", choice($._square_bracket_span_mark_begin, $._in_fallback)),
         seq("[", choice($._square_bracket_span_mark_begin, $._in_fallback)),
         seq("(", choice($._parens_span_mark_begin, $._in_fallback)),
-        // Give the `)` and the `]` of brackets in text a node, as the `(` and the
-        // `[` above have one, so that an editor can match the pair.
+        $._curly_bracket_span_fallback,
+        // Give the closing brackets in text a node, as the opening ones above
+        // have one, so that an editor can match the pair.
         ")",
         "]",
+        "}",
         // Balances the bracket count to allow nested links inside images
         // for example.
         alias($._square_bracket_span_text_close, "]"),
@@ -873,7 +887,8 @@ export default grammar({
         "[]",
       ),
 
-    // Used to branch on inline attributes that may follow any element.
+    // A `{` in text. It branches from an inline attribute, which may follow any
+    // element or a space.
     _curly_bracket_span_fallback: ($) =>
       seq("{", choice($._curly_bracket_span_mark_begin, $._in_fallback)),
 
