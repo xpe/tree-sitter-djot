@@ -1591,8 +1591,9 @@ static bool parse_list_marker_or_thematic_break(
   advance(s, lexer);
   lexer->mark_end(lexer);
 
-  // Check frontmatter, if needed.
-  if (check_frontmatter) {
+  // Check frontmatter, if needed. The second character was consumed whatever
+  // it is, and a text such as `-a--` is no marker.
+  if (check_frontmatter && marker_count == 2) {
     marker_count += consume_chars(s, lexer, marker);
     if (marker_count >= 3) {
       lexer->mark_end(lexer);
