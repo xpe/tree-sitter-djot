@@ -80,16 +80,6 @@
   },
   {
     "type": "class",
-    "named": false,
-    "fields": {}
-  },
-  {
-    "type": "class",
-    "named": true,
-    "fields": {}
-  },
-  {
-    "type": "class_name",
     "named": true,
     "fields": {}
   },
@@ -2739,6 +2729,14 @@
   },
   {
     "type": "block_quote_marker",
+    "named": true
+  },
+  {
+    "type": "class",
+    "named": false
+  },
+  {
+    "type": "class_name",
     "named": true
   },
   {

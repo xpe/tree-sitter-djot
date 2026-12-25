@@ -2206,6 +2206,20 @@ Paragraph
       (class)))
   (paragraph))
 
+================================================================================
+Block attribute: a class with a colon
+================================================================================
+{.a:b}
+text
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_attribute
+    (args
+      (class)))
+  (paragraph))
+
 ===============================================================================
 Block attribute: spaces
 ===============================================================================
@@ -2905,6 +2919,76 @@ Inside
       (paragraph))
     (div_marker_end)))
 
+================================================================================
+Div: a class with colons
+================================================================================
+::: a:b
+Inside
+:::
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (paragraph))
+    (div_marker_end)))
+
+================================================================================
+Div: a class right after the colons
+================================================================================
+:::a
+Inside
+:::
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (paragraph))
+    (div_marker_end)))
+
+================================================================================
+Div: spaces at the end of the opening fence
+================================================================================
+::: 
+a
+:::
+
+::: b  
+c
+:::
+
+:::d	
+e
+:::
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (paragraph))
+    (div_marker_end))
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (paragraph))
+    (div_marker_end))
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (paragraph))
+    (div_marker_end)))
+
 ===============================================================================
 Div: end paragraph inside
 ===============================================================================
@@ -3327,6 +3411,181 @@ y
     (content
       (paragraph))
     (div_marker_end))
+  (div
+    (div_marker_begin)))
+
+================================================================================
+Div: a fence with a class right after its colons begins a div in a div
+================================================================================
+:::
+a
+
+:::b
+c
+:::
+d
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (paragraph)
+      (div
+        (div_marker_begin)
+        (class_name)
+        (content
+          (paragraph))))
+    (div_marker_end))
+  (paragraph))
+
+================================================================================
+Div: a fence with a class right after its colons in a list item and a block quote
+================================================================================
+- :::a
+  b
+  :::
+
+> :::c:d
+> e
+> :::
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (div
+          (div_marker_begin)
+          (class_name)
+          (content
+            (paragraph))
+          (div_marker_end)))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (div
+        (div_marker_begin)
+        (class_name)
+        (content
+          (block_quote_marker)
+          (paragraph))
+        (block_quote_marker)
+        (div_marker_end)))))
+
+================================================================================
+Div: a fence with a class ends the block above it
+================================================================================
+- a
+:::b
+c
+:::
+> d
+::: e:f
+g
+:::
+# h
+:::i
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph))))
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (paragraph))
+    (div_marker_end))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph)))
+  (div
+    (div_marker_begin)
+    (class_name)
+    (content
+      (paragraph))
+    (div_marker_end))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (div
+        (div_marker_begin)
+        (class_name)))))
+
+================================================================================
+Div: colons before other text than a class are a paragraph
+================================================================================
+:::a>
+
+::: a b
+
+::: {.a}
+b
+
+:::a> b
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph)
+  (paragraph
+    (inline_attribute
+      (args
+        (class))))
+  (paragraph))
+
+================================================================================
+Div: colons before other text than a class don't close it
+================================================================================
+:::
+a
+
+:::b> c
+
+::: d e
+:::
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (paragraph)
+      (paragraph)
+      (paragraph))
+    (div_marker_end)))
+
+================================================================================
+Div: colons before other text than a class in a lazy line of a block quote
+================================================================================
+> ::: x
+:::+
+:::
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (div
+        (div_marker_begin)
+        (class_name)
+        (content
+          (paragraph)))))
   (div
     (div_marker_begin)))
 
@@ -6523,6 +6782,50 @@ b
   (paragraph))
 
 ================================================================================
+Paragraph: colons before the marker of another block
+================================================================================
+::- a
+
+:> b
+
+::# c
+
+::| d |
+
+:::- e
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph))
+
+================================================================================
+Paragraph: an indented verbatim that begins with colons
+================================================================================
+  `: a`
+
+  `:::
+b`
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))))
+
+================================================================================
 Paragraph: not interrupted by a list in a div in a list item
 ================================================================================
 - ::: x
@@ -9527,6 +9830,19 @@ text{.one .two #id author="with spaces"}
         (key_value
           (key)
           (value))))))
+
+================================================================================
+Inline attribute: a class with a colon
+================================================================================
+a{.b:c}
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_attribute
+      (args
+        (class)))))
 
 ===============================================================================
 Inline attribute: casing

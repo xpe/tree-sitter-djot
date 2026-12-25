@@ -356,6 +356,7 @@ static TokenType scan_unordered_list_marker_token(Scanner *s, TSLexer *lexer);
 static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
 static uint8_t consume_line_with_char_or_whitespace(Scanner *s, TSLexer *lexer,
                                                     char c);
+static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
 
 #ifdef DJOT_SCANNER_DEBUG
 static char *block_type_s(BlockType t);
@@ -699,6 +700,19 @@ static bool scan_identifier(Scanner *s, TSLexer *lexer) {
     }
   }
   return any_scanned;
+}
+
+// Scan the name of a class, which may also have colons, as in `a:b`.
+static bool scan_class_name(Scanner *s, TSLexer *lexer) {
+  bool any_scanned = false;
+  for (;;) {
+    if (lexer->lookahead == ':') {
+      advance(s, lexer);
+    } else if (!scan_identifier(s, lexer)) {
+      return any_scanned;
+    }
+    any_scanned = true;
+  }
 }
 
 static bool scan_until_unescaped(Scanner *s, TSLexer *lexer, char c) {
@@ -1662,6 +1676,17 @@ static bool parse_plus(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
   return false;
 }
 
+// Scan what follows the colons of a div's fence: at most the name of a class. With
+// other text the line is a paragraph, as in `:::a>`.
+//
+// `has_class` says if there is a name. Only a fence without one closes a div.
+static bool scan_rest_of_div_fence(Scanner *s, TSLexer *lexer,
+                                   bool *has_class) {
+  consume_whitespace(s, lexer);
+  *has_class = scan_class_name(s, lexer);
+  return scan_rest_is_blank(s, lexer);
+}
+
 static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
   bool can_be_div = valid_symbols[DIV_OPENER_CHECK] ||
                     valid_symbols[DIV_BEGIN] || valid_symbols[DIV_END] ||
@@ -1697,33 +1722,29 @@ static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
     return false;
   }
 
-  // The blocks inside the div that a fence closes have ended before the line, see
-  // `begin_line`.
-  Block *top = peek_block(s);
-  bool can_close = top && top->type == DIV && colons >= top->data;
-
-  // Zero-width gate for an opener (top-level, or a nested fence with a class);
-  // emitting it kills the close branch so a classed `:::` nests.
-  if (valid_symbols[DIV_OPENER_CHECK]) {
-    bool is_opener = !can_close;
-    if (!is_opener && s->open_inline.size == 0 &&
-        (lexer->lookahead == ' ' || lexer->lookahead == '\t')) {
-      while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-        advance(s, lexer);
-      }
-      is_opener = lexer->lookahead != '\n' && lexer->lookahead != '\r' &&
-                  !lexer->eof(lexer);
-    }
-    if (is_opener && may_begin_container(s)) {
-      lexer->result_symbol = DIV_OPENER_CHECK;
-      return true;
-    }
-  }
-
+  // The gate below comes before this token, and has scanned the rest of the line.
   if (valid_symbols[DIV_BEGIN]) {
     push_block(s, DIV, colons);
     lexer->mark_end(lexer);
     lexer->result_symbol = DIV_BEGIN;
+    return true;
+  }
+
+  bool has_class;
+  if (!scan_rest_of_div_fence(s, lexer, &has_class)) {
+    return false;
+  }
+
+  // The blocks inside the div that a fence closes have ended before the line, see
+  // `begin_line`.
+  Block *top = peek_block(s);
+  bool can_close =
+      !has_class && top && top->type == DIV && colons >= top->data;
+
+  // Zero-width gate for an opener (top-level, or a nested fence with a class);
+  // emitting it kills the close branch so a classed `:::` nests.
+  if (valid_symbols[DIV_OPENER_CHECK] && !can_close && may_begin_container(s)) {
+    lexer->result_symbol = DIV_OPENER_CHECK;
     return true;
   }
 
@@ -1747,8 +1768,7 @@ static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
     }
   } else if (valid_symbols[DIV_END]) {
     remove_block(s);
-    // Absorb trailing whitespace so `:::  ` still closes.
-    consume_whitespace(s, lexer);
+    // Takes in the spaces after the colons, so `:::  ` still closes.
     lexer->mark_end(lexer);
     lexer->result_symbol = DIV_END;
     return true;
@@ -2115,7 +2135,7 @@ static bool scan_attribute(Scanner *s, TSLexer *lexer, uint8_t indent,
     case '.':
       *can_be_inline_comment = false;
       advance(s, lexer);
-      if (!scan_identifier(s, lexer)) {
+      if (!scan_class_name(s, lexer)) {
         return false;
       }
       break;
@@ -2267,12 +2287,11 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
     if (colons < 3) {
       return START_PARAGRAPH;
     }
-    if (scan_rest_is_blank(s, lexer)) {
+    bool has_class;
+    found = scan_rest_of_div_fence(s, lexer, &has_class);
+    if (found && !has_class) {
       line->closing_colons = colons;
-      return START_OTHER;
     }
-    // Only the name of a class may follow the colons.
-    found = scan_identifier(s, lexer) && scan_rest_is_blank(s, lexer);
     break;
   }
   case '`':
@@ -3402,8 +3421,17 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   if (s->advanced > begin) {
     return false;
   }
-  if (lexer->lookahead == ':' && parse_colon(s, lexer, valid_symbols)) {
-    return true;
+  // Only at the first mark that this scan reads, and not after spaces or marks
+  // that a scan above has skipped.
+  if (lexer->lookahead == ':' && s->advanced == 0) {
+    if (parse_colon(s, lexer, valid_symbols)) {
+      return true;
+    }
+    // The colons are text, and so is what follows them, as in `::- a` and
+    // `:::a> b`. No scan below may take it for the start of another block.
+    if (s->advanced > 0) {
+      return false;
+    }
   }
 
   // The next row goes on with the table, and doesn't end the block.

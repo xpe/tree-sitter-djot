@@ -270,9 +270,10 @@ export default grammar({
       seq(
         $._div_opener_check,
         alias($._div_begin, $.div_marker_begin),
-        optional(seq($._whitespace1, field("class", $.class_name))),
+        optional($._whitespace1),
+        optional(seq(field("class", $.class_name), optional($._whitespace1))),
       ),
-    class_name: ($) => $._id,
+    class_name: (_) => /[\w:-]+/,
 
     code_block: ($) =>
       seq(
