@@ -3,83 +3,10 @@
   "name": "djot",
   "rules": {
     "document": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "frontmatter"
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_block_with_section"
-          }
-        }
-      ]
-    },
-    "frontmatter": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "frontmatter_marker"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_whitespace"
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "FIELD",
-              "name": "language",
-              "content": {
-                "type": "SYMBOL",
-                "name": "language"
-              }
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_newline"
-        },
-        {
-          "type": "FIELD",
-          "name": "content",
-          "content": {
-            "type": "SYMBOL",
-            "name": "frontmatter_content"
-          }
-        },
-        {
-          "type": "SYMBOL",
-          "name": "frontmatter_marker"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_eof_or_newline"
-        }
-      ]
-    },
-    "frontmatter_content": {
-      "type": "REPEAT1",
+      "type": "REPEAT",
       "content": {
         "type": "SYMBOL",
-        "name": "_line"
+        "name": "_block_with_section"
       }
     },
     "_block_with_section": {
@@ -4091,10 +4018,6 @@
     {
       "type": "SYMBOL",
       "name": "hard_line_break"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "frontmatter_marker"
     },
     {
       "type": "SYMBOL",

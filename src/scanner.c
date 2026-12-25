@@ -21,8 +21,6 @@ typedef enum {
   NON_WHITESPACE_CHECK,
   HARD_LINE_BREAK,
 
-  FRONTMATTER_MARKER,
-
   HEADING_BEGIN,
   HEADING_CONTINUATION,
   DIV_OPENER_CHECK,
@@ -1610,48 +1608,12 @@ static uint8_t consume_line_with_char_or_whitespace(Scanner *s, TSLexer *lexer,
   return seen;
 }
 
-// Looks (from just after an opening `---`) for a later closing fence; without
-// one, a leading `---` is a thematic break, not frontmatter.
-static bool scan_for_frontmatter_close(Scanner *s, TSLexer *lexer) {
-  while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
-    advance(s, lexer);
-  }
-  // Content is required, so `---\n---` (no content line) is not frontmatter.
-  bool seen_content = false;
-  while (!lexer->eof(lexer)) {
-    advance(s, lexer);
-    uint8_t dashes = 0;
-    while (lexer->lookahead == '-') {
-      advance(s, lexer);
-      ++dashes;
-    }
-    if (dashes >= 3) {
-      while (lexer->lookahead == ' ' || lexer->lookahead == '\t' ||
-             lexer->lookahead == '\r') {
-        advance(s, lexer);
-      }
-      if (lexer->lookahead == '\n' || lexer->eof(lexer)) {
-        return seen_content;
-      }
-    }
-    seen_content = true;
-    while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
-      advance(s, lexer);
-    }
-  }
-  return false;
-}
-
 // Either parse a list item marker (like '- ') or a thematic break
 // (like '- - -').
 static bool parse_list_marker_or_thematic_break(
     Scanner *s, TSLexer *lexer, const bool *valid_symbols, char marker,
     TokenType marker_type, BlockType list_type, TokenType thematic_break_type) {
-  // This is a bit ugly to do here, but eh, refactoring will look very ugly.
-  bool check_frontmatter = valid_symbols[FRONTMATTER_MARKER] && marker == '-';
-
-  if (!check_frontmatter && !valid_symbols[marker_type] &&
-      !valid_symbols[thematic_break_type] &&
+  if (!valid_symbols[marker_type] && !valid_symbols[thematic_break_type] &&
       !valid_symbols[LIST_MARKER_TASK_BEGIN]) {
     return false;
   }
@@ -1678,23 +1640,6 @@ static bool parse_list_marker_or_thematic_break(
   // only consumes these two characters.
   advance(s, lexer);
   lexer->mark_end(lexer);
-
-  // Check frontmatter, if needed. The second character was consumed whatever
-  // it is, and a text such as `-a--` is no marker.
-  if (check_frontmatter && marker_count == 2) {
-    marker_count += consume_chars(s, lexer, marker);
-    if (marker_count >= 3) {
-      lexer->mark_end(lexer);
-      // Only the opening fence (where a thematic break is also valid) needs
-      // disambiguating; a leading `---` without a closing fence is a break.
-      if (can_be_thematic_break && !scan_for_frontmatter_close(s, lexer)) {
-        lexer->result_symbol = thematic_break_type;
-        return true;
-      }
-      lexer->result_symbol = FRONTMATTER_MARKER;
-      return true;
-    }
-  }
 
   // Check a thematic break that can span the entire line.
   if (can_be_thematic_break) {
@@ -4290,9 +4235,6 @@ static char *token_type_s(TokenType t) {
     return "NON_WHITESPACE_CHECK";
   case HARD_LINE_BREAK:
     return "HARD_LINE_BREAK";
-
-  case FRONTMATTER_MARKER:
-    return "FRONTMATTER_MARKER";
 
   case HEADING_BEGIN:
     return "HEADING";

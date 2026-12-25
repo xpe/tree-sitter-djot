@@ -1130,7 +1130,7 @@ After
   (paragraph))
 
 ===============================================================================
-Thematic break: minus at document start (not unterminated frontmatter)
+Thematic break: minus at document start
 ===============================================================================
 ---
 
@@ -1143,7 +1143,7 @@ After
   (paragraph))
 
 ===============================================================================
-Thematic break: two consecutive dash breaks (not empty frontmatter)
+Thematic break: two consecutive dash breaks
 ===============================================================================
 ---
 ---
@@ -1153,6 +1153,77 @@ Thematic break: two consecutive dash breaks (not empty frontmatter)
 (document
   (thematic_break)
   (thematic_break))
+
+===============================================================================
+Thematic break: at document start, above a paragraph with a line of dashes
+===============================================================================
+---
+key: Some value
+other_key: ["one", "two"]
+---
+
+x
+
+-------------------------------------------------------------------------------
+
+(document
+  (thematic_break)
+  (paragraph
+    (em_dash))
+  (paragraph))
+
+===============================================================================
+Thematic break: dashes right before other text are text
+===============================================================================
+---toml
+key: Some value
+---
+
+x
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (em_dash)
+    (em_dash))
+  (paragraph))
+
+===============================================================================
+Thematic break: dashes right before a number sign are text
+===============================================================================
+---#
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (em_dash)))
+
+===============================================================================
+Thematic break: dashes, a space, and other text are text
+===============================================================================
+--- x
+---
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (em_dash)
+    (em_dash)))
+
+===============================================================================
+Thematic break: a dash, another character, and two dashes are text
+===============================================================================
+-a--
+b
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (en_dash)))
 
 ===============================================================================
 Thematic break: star 2 + 1
@@ -5616,73 +5687,6 @@ Paragraph: a list ends a footnote
       (list_marker_dash)
       (list_item_content
         (paragraph)))))
-
-===============================================================================
-Frontmatter: without language
-===============================================================================
----
-key: Some value
-other_key: ["one", "two"]
----
-
-x
-
--------------------------------------------------------------------------------
-
-(document
-  (frontmatter
-    (frontmatter_marker)
-    (frontmatter_content)
-    (frontmatter_marker))
-  (paragraph))
-
-===============================================================================
-Frontmatter: a dash, another character, and two dashes are no marker
-===============================================================================
--a--
-b
--------------------------------------------------------------------------------
-
-(document
-  (paragraph
-    (en_dash)))
-
-===============================================================================
-Frontmatter: a dash, another character, and two dashes don't end it
-===============================================================================
----
-a: 1
--5--
-b: 2
----
-c
--------------------------------------------------------------------------------
-
-(document
-  (frontmatter
-    (frontmatter_marker)
-    (frontmatter_content)
-    (frontmatter_marker))
-  (paragraph))
-
-===============================================================================
-Frontmatter: with language
-===============================================================================
----toml
-key: Some value
----
-
-x
-
--------------------------------------------------------------------------------
-
-(document
-  (frontmatter
-    (frontmatter_marker)
-    (language)
-    (frontmatter_content)
-    (frontmatter_marker))
-  (paragraph))
 
 ===============================================================================
 Verbatim: single

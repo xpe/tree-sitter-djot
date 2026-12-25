@@ -34,7 +34,6 @@
 ([
   (code_block)
   (raw_block)
-  (frontmatter)
 ] @markup.raw.block
   (#set! priority 90))
 
@@ -143,8 +142,6 @@
 ((backslash_escape) @string.escape
   (#offset! @string.escape 0 0 0 -1)
   (#set! conceal ""))
-
-(frontmatter_marker) @punctuation.delimiter
 
 (emphasis) @markup.italic
 
@@ -362,7 +359,6 @@
   (class_name)
   (identifier)
   (key_value)
-  (frontmatter)
 ] @nospell
 
 (full_reference_link

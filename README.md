@@ -4,16 +4,7 @@ This is an experimental [Tree-sitter][] grammar for [Djot][].
 
 # Features
 
-Aims to be fully feature complete with the [Djot specification][] with a few extra features:
-
-
-- Parses an optional frontmatter at the very start of the file, e.g:
-
-  ````
-  ---toml
-  tag = "Some value"
-  ---
-  ````
+Aims to be fully feature complete with the [Djot specification][] with one extra feature:
 
 - Parses standalone `TODO`, `NOTE` and `FIXME`.
 

@@ -20,20 +20,7 @@ export default grammar({
   ],
 
   rules: {
-    document: ($) =>
-      seq(optional($.frontmatter), repeat($._block_with_section)),
-
-    frontmatter: ($) =>
-      seq(
-        $.frontmatter_marker,
-        $._whitespace,
-        optional(field("language", $.language)),
-        $._newline,
-        field("content", $.frontmatter_content),
-        $.frontmatter_marker,
-        $._eof_or_newline,
-      ),
-    frontmatter_content: ($) => repeat1($._line),
+    document: ($) => repeat($._block_with_section),
 
     // A section is only valid on the top level, or nested inside other sections.
     // Otherwise standalone headings are used (inside divs for example).
@@ -935,10 +922,6 @@ export default grammar({
     $._non_whitespace_check,
     // A hard line break that doesn't consume a newline.
     $.hard_line_break,
-
-    // Detects a frontmatter delimiters: `---`
-    // Handled externally to resolve conflicts with list markers and thematic breaks.
-    $.frontmatter_marker,
 
     // Blocks.
     // The external scanner keeps a stack of blocks for context in order to

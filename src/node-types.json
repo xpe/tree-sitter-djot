@@ -572,10 +572,6 @@
           "named": true
         },
         {
-          "type": "frontmatter",
-          "named": true
-        },
-        {
           "type": "link_reference_definition",
           "named": true
         },
@@ -777,47 +773,6 @@
         }
       ]
     }
-  },
-  {
-    "type": "frontmatter",
-    "named": true,
-    "fields": {
-      "content": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "frontmatter_content",
-            "named": true
-          }
-        ]
-      },
-      "language": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "language",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "frontmatter_marker",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "frontmatter_content",
-    "named": true,
-    "fields": {}
   },
   {
     "type": "full_reference_image",
@@ -2940,10 +2895,6 @@
   },
   {
     "type": "footnote_marker_end",
-    "named": true
-  },
-  {
-    "type": "frontmatter_marker",
     "named": true
   },
   {
