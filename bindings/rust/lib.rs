@@ -85,13 +85,36 @@ mod tests {
         }
     }
 
+    /// Whether a parse of `text` ends within a second. A parse that never ends
+    /// takes more and more memory, so this stops it.
+    fn parse_ends(text: &str) -> bool {
+        use std::ops::ControlFlow;
+        use std::time::{Duration, Instant};
+
+        let mut parser = tree_sitter::Parser::new();
+        parser
+            .set_language(&super::LANGUAGE.into())
+            .expect("Error loading Djot parser");
+        let start = Instant::now();
+        let mut stop = |_: &tree_sitter::ParseState| {
+            if start.elapsed() > Duration::from_secs(1) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        };
+        let tree = parser.parse_with_options(
+            &mut |at, _| text.as_bytes().get(at..).unwrap_or_default(),
+            None,
+            Some(tree_sitter::ParseOptions::new().progress_callback(&mut stop)),
+        );
+        tree.is_some()
+    }
+
     /// A line that may end at the end of a file must not repeat there: the
     /// parse would never end, and would take more memory with each line.
     #[test]
     fn test_parse_ends_at_the_end_of_a_file() {
-        use std::ops::ControlFlow;
-        use std::time::{Duration, Instant};
-
         for text in [
             "-a--\nx\n",
             "-\n--\nx",
@@ -99,24 +122,40 @@ mod tests {
             "``` =html\nx",
             "> ```\n> x",
         ] {
-            let mut parser = tree_sitter::Parser::new();
-            parser
-                .set_language(&super::LANGUAGE.into())
-                .expect("Error loading Djot parser");
-            let start = Instant::now();
-            let mut stop = |_: &tree_sitter::ParseState| {
-                if start.elapsed() > Duration::from_secs(1) {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                }
-            };
-            let tree = parser.parse_with_options(
-                &mut |at, _| text.as_bytes().get(at..).unwrap_or_default(),
-                None,
-                Some(tree_sitter::ParseOptions::new().progress_callback(&mut stop)),
-            );
-            assert!(tree.is_some(), "the parse of {text:?} never ends");
+            assert!(parse_ends(text), "the parse of {text:?} never ends");
+        }
+    }
+
+    /// Random texts of markup, which reach parser states that texts written by
+    /// hand don't. Each run parses the same texts.
+    #[test]
+    fn test_parse_of_random_markup_ends() {
+        #[rustfmt::skip]
+        const PARTS: [&str; 72] = [
+            "-", "--", "---", "- ", "-\n", "---\n", "--- toml\n", "\n---", "*", "***", "* ", "+ ",
+            "1. ", "a) ", "(i) ", "- [ ] ", ": ", ":", ":::", "::: x\n", ":::\n", "```", "``` rs\n",
+            "```\n", "``` =html\n", "`", "``", "$`", "$$`", "~~~\n", "> ", ">", ">\n", "> > ", "# ",
+            "## ", "| ", "|", "| a |", "|---|", "|:-:|\n", "^ ", "[^n]", "[^n]: ", "[a]", "[a]: ",
+            "[", "]", "(", ")", "](", "![", "{", "}", "{.c}", "{#i}\n", "{% ", " %}", "_", "^", "~",
+            "<", ">", "\\", "\n", "\n\n", " ", "\t", "a", "word", "TODO", "é",
+        ];
+        // Xorshift, so that the test needs no crate.
+        let mut state: u64 = 88_172_645_463_325_252;
+        let mut next = |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as usize % n
+        };
+        for _ in 0..20_000 {
+            let mut text = String::new();
+            for _ in 0..=next(14) {
+                text.push_str(PARTS[next(PARTS.len())]);
+            }
+            if next(2) == 0 {
+                text.push('\n');
+            }
+            assert!(parse_ends(&text), "the parse of {text:?} never ends");
         }
     }
 }
