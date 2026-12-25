@@ -416,9 +416,12 @@ static bool any_ordered_list_marker(const bool *valid_symbols) {
 
 static void advance(Scanner *s, TSLexer *lexer) {
   (void)s;
+  bool newline = lexer->lookahead == '\n';
   lexer->advance(lexer, false);
-  // Carriage returns should simply be ignored.
-  if (lexer->lookahead == '\r') {
+  // Carriage returns should simply be ignored. One right after a newline belongs
+  // to a blank line, though, and a token that ends with the newline shouldn't
+  // take it: the blank line would then no longer start at column 0.
+  if (!newline && lexer->lookahead == '\r') {
     lexer->advance(lexer, false);
   }
 }
@@ -3631,7 +3634,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     advance(s, lexer);
   }
   uint32_t start_column = lexer->get_column(lexer);
-  if (start_column == 0) {
+  if (at_line_start) {
     s->state &= ~STATE_BLOCK_ATTRIBUTE_TRAILING;
     s->indent = consume_whitespace(s, lexer);
     if (s->indent > 0) {
@@ -3640,7 +3643,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   }
   // Where the scans below start, after the line's indentation.
   uint32_t content_column =
-      start_column == 0 ? lexer->get_column(lexer) : start_column;
+      at_line_start ? lexer->get_column(lexer) : start_column;
   bool is_newline = lexer->lookahead == '\n';
   // Leading whitespace has been consumed above.
   bool is_blankline = at_line_start && is_newline;
