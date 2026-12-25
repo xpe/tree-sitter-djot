@@ -780,7 +780,10 @@ export default grammar({
         "%",
         field(
           "content",
-          alias(repeat(choice($.backslash_escape, /[^%}]/)), $.content),
+          alias(
+            repeat(choice($.backslash_escape, /[^%}\n]/, $._comment_newline)),
+            $.content,
+          ),
         ),
         choice(alias($._comment_end_marker, "%"), $._comment_close),
       ),
@@ -1057,6 +1060,9 @@ export default grammar({
     // A comment can be closed by a `%` or implicitly when the attribute closes at `}`.
     $._comment_end_marker,
     $._comment_close,
+    // A newline inside a comment, so that every newline is a token of the scanner,
+    // which keeps track of how a line begins.
+    $._comment_newline,
     // Terminates a block attribute after its closing `}`.
     $._block_attribute_end,
     // Zero-width bridge attaching a block attribute's trailing same-line content

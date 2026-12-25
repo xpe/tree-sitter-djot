@@ -126,6 +126,23 @@ mod tests {
         }
     }
 
+    /// A paragraph is often one long line. The scanner looks up the column of
+    /// few tokens only, because the lexer may have to walk from the start of the
+    /// line for it. If it did so for each token, the parse of each of these
+    /// texts would take several seconds.
+    #[test]
+    fn test_parse_of_a_long_line_ends_in_time() {
+        for (start, unit) in [
+            ("", "read_text_file "),
+            ("_an open mark, and then ", "plain words "),
+            ("_an open mark, and then\n", "plain words "),
+            ("- item\n\n  ", "read_text_file "),
+        ] {
+            let text = format!("{start}{}\n", unit.repeat((64 << 10) / unit.len()));
+            assert!(parse_ends(&text), "the parse of {start:?} and many of {unit:?} takes over a second");
+        }
+    }
+
     /// Random texts of markup, which reach parser states that texts written by
     /// hand don't. Each run parses the same texts.
     #[test]

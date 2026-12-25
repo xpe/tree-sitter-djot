@@ -74,6 +74,7 @@ typedef enum {
   BLOCK_ATTRIBUTE_BEGIN,
   COMMENT_END_MARKER,
   COMMENT_CLOSE,
+  COMMENT_NEWLINE,
   BLOCK_ATTRIBUTE_END,
   BLOCK_ATTRIBUTE_QUOTE_CONTINUATION,
 
@@ -211,6 +212,25 @@ typedef struct {
   uint8_t data;
 } Inline;
 
+// How the line begins that the next token is on.
+//
+// `get_column` walks from the start of the line, unless the lexer still knows
+// the column, which it forgets when it looks past the end of a token, or when
+// another version of the parser moves it. A call of it for each token would make
+// the time of a parse grow with the square of the length of a line. So a token
+// that ends a line records how the next one begins, and the scanner only asks
+// for the column where the next token may be the first of its line.
+typedef enum {
+  // No token of the scanner says how the line begins, as for the text's first.
+  LINE_UNKNOWN,
+  // The line begins with whitespace, or is blank or empty. Only a token with
+  // whitespace ahead of it may be the first of the line.
+  LINE_BEGINS_WITH_WHITESPACE,
+  // The line begins with another character, or the scanner has already emitted
+  // a token in the middle of it.
+  LINE_BEGINS_WITH_TEXT,
+} LineStart;
+
 typedef struct {
   // Open blocks is a stack of the blocks that haven't been closed.
   // Used to match closing markers or for implicitly closing blocks.
@@ -230,6 +250,13 @@ typedef struct {
 
   // Parser state flags.
   uint8_t state;
+
+  // How the current line begins, a `LineStart`.
+  uint8_t line_start;
+
+  // How many characters this scan has advanced past, after the line's
+  // indentation. It isn't kept between scans.
+  uint32_t advanced;
 } Scanner;
 
 // Tracks if a `[` starts an inline link.
@@ -415,14 +442,46 @@ static bool any_ordered_list_marker(const bool *valid_symbols) {
 }
 
 static void advance(Scanner *s, TSLexer *lexer) {
-  (void)s;
   bool newline = lexer->lookahead == '\n';
+  s->advanced += 1;
   lexer->advance(lexer, false);
   // Carriage returns should simply be ignored. One right after a newline belongs
   // to a blank line, though, and a token that ends with the newline shouldn't
   // take it: the blank line would then no longer start at column 0.
   if (!newline && lexer->lookahead == '\r') {
     lexer->advance(lexer, false);
+  }
+}
+
+static bool is_whitespace_or_end_next(TSLexer *lexer) {
+  switch (lexer->lookahead) {
+  case ' ':
+  case '\t':
+  case '\r':
+  case '\n':
+    return true;
+  default:
+    return lexer->eof(lexer);
+  }
+}
+
+// How the line begins whose first character is the lookahead.
+static LineStart line_start_next(TSLexer *lexer) {
+  return is_whitespace_or_end_next(lexer) ? LINE_BEGINS_WITH_WHITESPACE
+                                          : LINE_BEGINS_WITH_TEXT;
+}
+
+// Record how the line begins that follows a token which ends a line.
+static void begin_line(Scanner *s, LineStart line_start) {
+  if (s->state & STATE_BLOCK_ATTRIBUTE_TRAILING) {
+    // The scan at the start of the line clears this.
+    s->line_start = LINE_UNKNOWN;
+    return;
+  }
+  s->line_start = line_start;
+  if (line_start == LINE_BEGINS_WITH_TEXT) {
+    // What a scan at the start of the line would otherwise find out.
+    s->indent = 0;
   }
 }
 
@@ -464,10 +523,10 @@ static void push_inline(Scanner *s, InlineType type, uint8_t data) {
 }
 
 // True when opening one more inline span would make the serialized state
-// exceed the buffer (4 scalars + block count + 2 bytes per block + 2 per
+// exceed the buffer (5 scalars + block count + 2 bytes per block + 2 per
 // inline). Such depth can't be a valid document, so callers fall back to text.
 static bool inline_stack_full(const Scanner *s) {
-  size_t needed = 5 + 2 * s->open_blocks.size + 2 * (s->open_inline.size + 1);
+  size_t needed = 6 + 2 * s->open_blocks.size + 2 * (s->open_inline.size + 1);
   return needed > TREE_SITTER_SERIALIZATION_BUFFER_SIZE;
 }
 
@@ -634,6 +693,7 @@ static bool parse_indented_content_spacer(Scanner *s, TSLexer *lexer,
   if (is_newline) {
     advance(s, lexer);
     lexer->mark_end(lexer);
+    begin_line(s, line_start_next(lexer));
   }
   lexer->result_symbol = INDENTED_CONTENT_SPACER;
   return true;
@@ -712,8 +772,7 @@ static bool close_different_list_if_needed(Scanner *s, TSLexer *lexer,
 
 // Check if we're starting a list of a different type and close the open one.
 static bool try_close_different_typed_list(Scanner *s, TSLexer *lexer,
-                                           TokenType ordered_list_marker,
-                                           uint32_t content_column) {
+                                           TokenType ordered_list_marker) {
   if (s->open_blocks.size == 0) {
     return false;
   }
@@ -731,7 +790,7 @@ static bool try_close_different_typed_list(Scanner *s, TSLexer *lexer,
       return true;
     }
     // An earlier scan may have skipped what comes before the marker.
-    if (lexer->get_column(lexer) != content_column) {
+    if (s->advanced > 0) {
       return false;
     }
     TokenType other_list_marker = scan_unordered_list_marker_token(s, lexer);
@@ -782,6 +841,9 @@ static bool parse_verbatim_content(Scanner *s, TSLexer *lexer) {
     return false;
   }
 
+  // Does the content end at the start of a later line than it begins on?
+  bool at_line_start = false;
+
   while (!lexer->eof(lexer)) {
     if (lexer->lookahead == '\n') {
       // We should only end verbatim if the paragraph is ended by a
@@ -790,7 +852,7 @@ static bool parse_verbatim_content(Scanner *s, TSLexer *lexer) {
       // Advance over the first newline.
       advance(s, lexer);
       // Remove any whitespace on the next line.
-      consume_whitespace(s, lexer);
+      uint8_t whitespace = consume_whitespace(s, lexer);
       if (lexer->eof(lexer) || lexer->lookahead == '\n') {
         // Found a blankline, meaning the paragraph containing the varbatim
         // should be closed. So now we can close the verbatim.
@@ -798,6 +860,7 @@ static bool parse_verbatim_content(Scanner *s, TSLexer *lexer) {
       } else {
         // No blankline, continue parsing.
         lexer->mark_end(lexer);
+        at_line_start = whitespace == 0;
       }
     } else if (lexer->lookahead == '`') {
       // If we find a `, we need to count them to see if we should stop.
@@ -809,12 +872,18 @@ static bool parse_verbatim_content(Scanner *s, TSLexer *lexer) {
         // Found a number of ` that doesn't match the start,
         // we should consume them.
         lexer->mark_end(lexer);
+        at_line_start = false;
       }
     } else {
       // Non-` token found, this we should consume.
       advance(s, lexer);
       lexer->mark_end(lexer);
+      at_line_start = false;
     }
+  }
+
+  if (at_line_start) {
+    begin_line(s, LINE_BEGINS_WITH_TEXT);
   }
 
   // Scanned all the verbatim.
@@ -1059,12 +1128,18 @@ static bool parse_block_quote(Scanner *s, TSLexer *lexer,
     // line (`> q`) ends it instead.
     if (valid_symbols[TABLE_CONTINUES] && lexer->lookahead == '|') {
       lexer->mark_end(lexer);
+      if (ending_newline) {
+        begin_line(s, line_start_next(lexer));
+      }
       s->block_quote_level = ending_newline ? 0 : marker_count;
       lexer->result_symbol = TABLE_CONTINUES;
       return true;
     }
     if (valid_symbols[BLOCK_QUOTE_CONTINUATION]) {
       lexer->mark_end(lexer);
+      if (ending_newline) {
+        begin_line(s, line_start_next(lexer));
+      }
       output_block_quote_continuation(s, lexer, marker_count, ending_newline);
       return true;
     }
@@ -1099,6 +1174,7 @@ static bool parse_block_quote(Scanner *s, TSLexer *lexer,
       // Skip a run of empty `>` lines; only refuse the quote if it's empty all
       // the way down (else `>\n>\n` opens a contentless quote and ERRORs).
       lexer->mark_end(lexer);
+      LineStart line_start = line_start_next(lexer);
       bool has_content;
       for (;;) {
         consume_whitespace(s, lexer);
@@ -1122,6 +1198,7 @@ static bool parse_block_quote(Scanner *s, TSLexer *lexer,
       }
       push_block(s, BLOCK_QUOTE, marker_count);
       s->block_quote_level = ending_newline ? 0 : marker_count;
+      begin_line(s, line_start);
       lexer->result_symbol = BLOCK_QUOTE_BEGIN;
       return true;
     }
@@ -1134,6 +1211,7 @@ static bool parse_block_quote(Scanner *s, TSLexer *lexer,
     // It's important to always clear the stored level on newlines.
     if (ending_newline) {
       s->block_quote_level = 0;
+      begin_line(s, line_start_next(lexer));
     } else {
       s->block_quote_level = marker_count;
     }
@@ -2377,6 +2455,7 @@ static bool parse_table_end_newline(Scanner *s, TSLexer *lexer) {
   if (lexer->lookahead == '\n') {
     advance(s, lexer);
     s->block_quote_level = 0;
+    begin_line(s, line_start_next(lexer));
   }
   lexer->result_symbol = TABLE_ROW_END_NEWLINE;
   lexer->mark_end(lexer);
@@ -2767,12 +2846,14 @@ static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
     advance(s, lexer);
   }
   lexer->mark_end(lexer);
+  LineStart line_start = line_start_next(lexer);
 
   // Prefer NEWLINE_INLINE for newlines in inline context.
   // When they're no longer accepted, this marks the end of a paragraph
   // and a regular NEWLINE (or EOF_OR_NEWLINE) can be emitted.
   if (valid_symbols[NEWLINE_INLINE] &&
       emit_newline_inline(s, lexer, blankline)) {
+    begin_line(s, line_start);
     lexer->result_symbol = NEWLINE_INLINE;
     return true;
   }
@@ -2786,11 +2867,13 @@ static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
   // changes to the Scanner state to be saved
   // (the reset of `block_quote_level` at newline in the main scan function).
   if (valid_symbols[NEWLINE]) {
+    begin_line(s, line_start);
     lexer->result_symbol = NEWLINE;
     return true;
   }
 
   if (valid_symbols[EOF_OR_NEWLINE]) {
+    begin_line(s, line_start);
     lexer->result_symbol = EOF_OR_NEWLINE;
     return true;
   }
@@ -2808,6 +2891,7 @@ static bool parse_block_attribute_end(Scanner *s, TSLexer *lexer) {
     advance(s, lexer);
     lexer->mark_end(lexer);
     s->block_quote_level = 0;
+    begin_line(s, line_start_next(lexer));
   } else if (lexer->eof(lexer)) {
     lexer->mark_end(lexer);
   } else {
@@ -2823,11 +2907,11 @@ static bool parse_block_attribute_end(Scanner *s, TSLexer *lexer) {
 // Zero-width bridge attaching a block attribute's trailing same-line content to
 // an open block quote (gated before a required element, so it can't loop).
 static bool parse_block_attribute_quote_continuation(Scanner *s, TSLexer *lexer,
-                                                     uint32_t start_column) {
+                                                     bool at_line_start) {
   if (!(s->state & STATE_BLOCK_ATTRIBUTE_TRAILING)) {
     return false;
   }
-  if (start_column == 0 || lexer->eof(lexer) || lexer->lookahead == '\n' ||
+  if (at_line_start || lexer->eof(lexer) || lexer->lookahead == '\n' ||
       lexer->lookahead == '>') {
     return false;
   }
@@ -2836,6 +2920,14 @@ static bool parse_block_attribute_quote_continuation(Scanner *s, TSLexer *lexer,
   }
   s->state &= ~STATE_BLOCK_ATTRIBUTE_TRAILING;
   lexer->result_symbol = BLOCK_ATTRIBUTE_QUOTE_CONTINUATION;
+  return true;
+}
+
+static bool parse_comment_newline(Scanner *s, TSLexer *lexer) {
+  advance(s, lexer);
+  lexer->mark_end(lexer);
+  begin_line(s, line_start_next(lexer));
+  lexer->result_symbol = COMMENT_NEWLINE;
   return true;
 }
 
@@ -3612,6 +3704,19 @@ static bool parse_block_quote_end_at_blankline(Scanner *s, TSLexer *lexer,
   return false;
 }
 
+// May the next token be the first of its line?
+// If not, the scanner needn't ask for the column, see `LineStart`.
+static bool may_be_at_line_start(Scanner *s, TSLexer *lexer) {
+  switch (s->line_start) {
+  case LINE_BEGINS_WITH_TEXT:
+    return false;
+  case LINE_BEGINS_WITH_WHITESPACE:
+    return is_whitespace_or_end_next(lexer);
+  default:
+    return true;
+  }
+}
+
 bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
                                             const bool *valid_symbols) {
   Scanner *s = (Scanner *)payload;
@@ -3628,12 +3733,17 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   lexer->mark_end(lexer);
   s->state &= ~STATE_CONSUMED_INDENT_AT_SCAN_START;
   // Needs to be checked before a carriage return is skipped.
-  bool at_line_start = lexer->get_column(lexer) == 0;
+  bool at_line_start = may_be_at_line_start(s, lexer) &&
+                       lexer->get_column(lexer) == 0;
+  // Not in a scan for an error, whose state tells the parser if it moved on.
+  if (!valid_symbols[ERROR]) {
+    s->line_start =
+        at_line_start ? line_start_next(lexer) : LINE_BEGINS_WITH_TEXT;
+  }
   // Important to remember to skip all carriage returns.
   if (lexer->lookahead == '\r') {
     advance(s, lexer);
   }
-  uint32_t start_column = lexer->get_column(lexer);
   if (at_line_start) {
     s->state &= ~STATE_BLOCK_ATTRIBUTE_TRAILING;
     s->indent = consume_whitespace(s, lexer);
@@ -3641,9 +3751,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
       s->state |= STATE_CONSUMED_INDENT_AT_SCAN_START;
     }
   }
-  // Where the scans below start, after the line's indentation.
-  uint32_t content_column =
-      at_line_start ? lexer->get_column(lexer) : start_column;
+  // The scans below start here, after the line's indentation.
+  s->advanced = 0;
   bool is_newline = lexer->lookahead == '\n';
   // Leading whitespace has been consumed above.
   bool is_blankline = at_line_start && is_newline;
@@ -3662,6 +3771,11 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
 
   if (valid_symbols[ERROR]) {
     lexer->result_symbol = ERROR;
+    return true;
+  }
+
+  if (is_newline && valid_symbols[COMMENT_NEWLINE] &&
+      parse_comment_newline(s, lexer)) {
     return true;
   }
 
@@ -3716,7 +3830,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   }
 
   if (valid_symbols[BLOCK_ATTRIBUTE_QUOTE_CONTINUATION] &&
-      parse_block_attribute_quote_continuation(s, lexer, start_column)) {
+      parse_block_attribute_quote_continuation(s, lexer, at_line_start)) {
     return true;
   }
 
@@ -3778,7 +3892,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // The scan for a block quote marker skips a `>` that is none, as in `>- a`.
   // The line is text, so no other block begins after the `>`. It may only
   // continue a heading.
-  if (at_bracket && lexer->get_column(lexer) == content_column + 1 &&
+  if (at_bracket && s->advanced == 1 &&
       lexer->lookahead != ' ' && lexer->lookahead != '\n') {
     Block *top = peek_block(s);
     if (valid_symbols[HEADING_CONTINUATION] && top && top->type == HEADING) {
@@ -3910,7 +4024,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // Outside the switch since list-close and marker-scan can conflict.
   // Gated to skip the alphanumeric walk in inline contexts.
   TokenType ordered_list_marker = IGNORED;
-  if (lexer->get_column(lexer) == content_column &&
+  if (s->advanced == 0 &&
       (any_ordered_list_marker(valid_symbols) ||
        (valid_symbols[BLOCK_CLOSE] && find_list(s) != NULL))) {
     ordered_list_marker = scan_ordered_list_marker_token(s, lexer);
@@ -3925,15 +4039,13 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // we should output the list marker itself.
   // Yeah, the order dependencies aren't very nice.
   if (valid_symbols[BLOCK_CLOSE] &&
-      try_close_different_typed_list(s, lexer, ordered_list_marker,
-                                     content_column)) {
+      try_close_different_typed_list(s, lexer, ordered_list_marker)) {
     return true;
   }
 
   // Only at the end of the file itself, and not after text that a scan above
   // skipped, such as the second `#` in `# #`.
-  if (valid_symbols[EOF_OR_NEWLINE] && lexer->eof(lexer) &&
-      lexer->get_column(lexer) == content_column) {
+  if (valid_symbols[EOF_OR_NEWLINE] && lexer->eof(lexer) && s->advanced == 0) {
     lexer->result_symbol = EOF_OR_NEWLINE;
     return true;
   }
@@ -3942,8 +4054,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   //
   // The scans above may have skipped a space or a marker without a match, and
   // then the check would look past it, as in `*a < b> c*`.
-  if (valid_symbols[AUTOLINK_OPEN_CHECK] &&
-      lexer->get_column(lexer) == start_column &&
+  if (valid_symbols[AUTOLINK_OPEN_CHECK] && s->advanced == 0 &&
       parse_autolink_open_check(lexer)) {
     return true;
   }
@@ -3960,6 +4071,8 @@ static void reset(Scanner *s) {
   s->block_quote_level = 0;
   s->indent = 0;
   s->state = 0;
+  s->line_start = LINE_UNKNOWN;
+  s->advanced = 0;
 }
 
 void *tree_sitter_djot_external_scanner_create() {
@@ -3985,6 +4098,7 @@ unsigned tree_sitter_djot_external_scanner_serialize(void *payload,
   buffer[size++] = (char)s->block_quote_level;
   buffer[size++] = (char)s->indent;
   buffer[size++] = (char)s->state;
+  buffer[size++] = (char)s->line_start;
 
   buffer[size++] = (char)s->open_blocks.size;
   for (size_t i = 0; i < s->open_blocks.size; ++i) {
@@ -4013,6 +4127,7 @@ void tree_sitter_djot_external_scanner_deserialize(void *payload,
     s->block_quote_level = (uint8_t)buffer[size++];
     s->indent = (uint8_t)buffer[size++];
     s->state = (uint8_t)buffer[size++];
+    s->line_start = (uint8_t)buffer[size++];
 
     uint8_t open_blocks = (uint8_t)buffer[size++];
     while (open_blocks-- > 0) {
@@ -4153,6 +4268,8 @@ static char *token_type_s(TokenType t) {
     return "COMMENT_END_MARKER";
   case COMMENT_CLOSE:
     return "COMMENT_CLOSE";
+  case COMMENT_NEWLINE:
+    return "COMMENT_NEWLINE";
   case BLOCK_ATTRIBUTE_END:
     return "BLOCK_ATTRIBUTE_END";
   case BLOCK_ATTRIBUTE_QUOTE_CONTINUATION:

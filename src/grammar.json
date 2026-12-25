@@ -3339,7 +3339,11 @@
                   },
                   {
                     "type": "PATTERN",
-                    "value": "[^%}]"
+                    "value": "[^%}\\n]"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_comment_newline"
                   }
                 ]
               }
@@ -4338,6 +4342,10 @@
     {
       "type": "SYMBOL",
       "name": "_comment_close"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_comment_newline"
     },
     {
       "type": "SYMBOL",
