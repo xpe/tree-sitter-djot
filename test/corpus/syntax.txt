@@ -3462,6 +3462,40 @@ List: marker after other markup is text
       (emphasis_end)))
   (paragraph))
 
+================================================================================
+Block quote: a bracket without a space after it is text
+================================================================================
+- x
+
+>- y
+
+># z
+
+>[x]: y
+
+>| a |
+
+# h
+>- i
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph))))
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)))))
+
 ===============================================================================
 List: double dash
 ===============================================================================

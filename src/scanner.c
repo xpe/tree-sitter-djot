@@ -1887,8 +1887,17 @@ static bool parse_list_item_end(Scanner *s, TSLexer *lexer,
   // later in this function.
   // But first we need to skip the `> ` tokens.
   bool ending_newline = false;
+  bool at_bracket = lexer->lookahead == '>';
   uint8_t block_quote_markers =
       scan_block_quote_markers(s, lexer, &ending_newline);
+
+  // The scan skips a `>` that is no marker, as in `>- a`, which is text. So the
+  // `- ` after it is no list marker, and the list ends.
+  if (at_bracket && block_quote_markers == 0) {
+    lexer->result_symbol = LIST_ITEM_END;
+    s->blocks_to_close = 1;
+    return true;
+  }
 
   // Delayed output of BLOCK_QUOTE_CONTINUATION, if necessary.
   uint8_t has_block_quote_continuation = false;
@@ -3752,8 +3761,21 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
+  bool at_bracket = lexer->lookahead == '>';
   if (parse_block_quote(s, lexer, valid_symbols)) {
     return true;
+  }
+  // The scan for a block quote marker skips a `>` that is none, as in `>- a`.
+  // The line is text, so no other block begins after the `>`. It may only
+  // continue a heading.
+  if (at_bracket && lexer->get_column(lexer) == content_column + 1 &&
+      lexer->lookahead != ' ' && lexer->lookahead != '\n') {
+    Block *top = peek_block(s);
+    if (valid_symbols[HEADING_CONTINUATION] && top && top->type == HEADING) {
+      lexer->result_symbol = HEADING_CONTINUATION;
+      return true;
+    }
+    return false;
   }
   if (parse_heading(s, lexer, valid_symbols)) {
     return true;
