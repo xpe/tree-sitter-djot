@@ -709,7 +709,8 @@ static bool close_different_list_if_needed(Scanner *s, TSLexer *lexer,
 
 // Check if we're starting a list of a different type and close the open one.
 static bool try_close_different_typed_list(Scanner *s, TSLexer *lexer,
-                                           TokenType ordered_list_marker) {
+                                           TokenType ordered_list_marker,
+                                           uint32_t content_column) {
   if (s->open_blocks.size == 0) {
     return false;
   }
@@ -725,6 +726,10 @@ static bool try_close_different_typed_list(Scanner *s, TSLexer *lexer,
   if (list) {
     if (close_different_list_if_needed(s, lexer, list, ordered_list_marker)) {
       return true;
+    }
+    // An earlier scan may have skipped what comes before the marker.
+    if (lexer->get_column(lexer) != content_column) {
+      return false;
     }
     TokenType other_list_marker = scan_unordered_list_marker_token(s, lexer);
     if (close_different_list_if_needed(s, lexer, list, other_list_marker)) {
@@ -3625,6 +3630,9 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
       s->state |= STATE_CONSUMED_INDENT_AT_SCAN_START;
     }
   }
+  // Where the scans below start, after the line's indentation.
+  uint32_t content_column =
+      start_column == 0 ? lexer->get_column(lexer) : start_column;
   bool is_newline = lexer->lookahead == '\n';
   // Leading whitespace has been consumed above.
   bool is_blankline = at_line_start && is_newline;
@@ -3863,11 +3871,16 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
+  // The scans above may have skipped other markup without a match. A list marker
+  // begins its block, so don't look for one after what they skipped, as after
+  // the link in `[x](u) (y) z`.
+  //
   // Outside the switch since list-close and marker-scan can conflict.
   // Gated to skip the alphanumeric walk in inline contexts.
   TokenType ordered_list_marker = IGNORED;
-  if (any_ordered_list_marker(valid_symbols) ||
-      (valid_symbols[BLOCK_CLOSE] && find_list(s) != NULL)) {
+  if (lexer->get_column(lexer) == content_column &&
+      (any_ordered_list_marker(valid_symbols) ||
+       (valid_symbols[BLOCK_CLOSE] && find_list(s) != NULL))) {
     ordered_list_marker = scan_ordered_list_marker_token(s, lexer);
     if (ordered_list_marker != IGNORED &&
         handle_ordered_list_marker(s, lexer, valid_symbols,
@@ -3880,7 +3893,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // we should output the list marker itself.
   // Yeah, the order dependencies aren't very nice.
   if (valid_symbols[BLOCK_CLOSE] &&
-      try_close_different_typed_list(s, lexer, ordered_list_marker)) {
+      try_close_different_typed_list(s, lexer, ordered_list_marker,
+                                     content_column)) {
     return true;
   }
 

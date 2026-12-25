@@ -3432,6 +3432,36 @@ List: task list closed
       (list_item_content
         (paragraph)))))
 
+================================================================================
+List: marker after other markup is text
+================================================================================
+[x](u) (y) a
+
+*(a) c* d
+
+{_(a) c_} d
+
+^a) x
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_link
+      (link_text)
+      (inline_link_destination)))
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end)))
+  (paragraph
+    (emphasis
+      (emphasis_begin)
+      (content)
+      (emphasis_end)))
+  (paragraph))
+
 ===============================================================================
 List: double dash
 ===============================================================================
