@@ -9202,11 +9202,7 @@ Emphasis: Shorter span
     (strong
       (strong_begin)
       (content)
-      (strong_end))
-    (emphasis
-      (emphasis_begin)
-      (content)
-      (emphasis_end))))
+      (strong_end))))
 
 ===============================================================================
 Superscript: Shorter span
@@ -9221,11 +9217,7 @@ Superscript: Shorter span
     (strong
       (strong_begin)
       (content)
-      (strong_end))
-    (superscript
-      (superscript_begin)
-      (content)
-      (superscript_end))))
+      (strong_end))))
 
 ===============================================================================
 Superscript: three chars with spaces
@@ -9402,7 +9394,23 @@ _yes _}
     (emphasis
       (emphasis_begin)
       (content)
-      (emphasis_end))
+      (emphasis_end))))
+
+===============================================================================
+Emphasis: a closing brace needs an opening one
+===============================================================================
+{_a_
+
+_a_}
+
+{_a_b_}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph)
+  (paragraph
     (emphasis
       (emphasis_begin)
       (content)
@@ -9587,11 +9595,20 @@ Strong: forced despite spaces
     (strong
       (strong_begin)
       (content)
-      (strong_end))
-    (strong
-      (strong_begin)
-      (content)
       (strong_end))))
+
+===============================================================================
+Strong: a closing bracket before its end
+===============================================================================
+[*]*
+
+[*a] b*
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph))
 
 ===============================================================================
 Subscript
@@ -9966,6 +9983,106 @@ Link: inline precedence 2
       (strong_begin)
       (content)
       (strong_end))))
+
+===============================================================================
+Link: a strong that began before it ends in it
+===============================================================================
+*a [*](y)
+
+*a ![*](y)
+
+_a [b](_)
+
+^a [b](^)
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end)))
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end)))
+  (paragraph
+    (emphasis
+      (emphasis_begin)
+      (content)
+      (emphasis_end)))
+  (paragraph
+    (superscript
+      (superscript_begin)
+      (content)
+      (superscript_end))))
+
+===============================================================================
+Link: a strong in it after a marker that begins none
+===============================================================================
+*[a *b*](c)
+
+*![a *b*](c)
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_link
+      (link_text
+        (strong
+          (strong_begin)
+          (content)
+          (strong_end)))
+      (inline_link_destination)))
+  (paragraph
+    (inline_image
+      (image_description
+        (strong
+          (strong_begin)
+          (content)
+          (strong_end)))
+      (inline_link_destination))))
+
+===============================================================================
+Link: its label ends what begins in it
+===============================================================================
+[a][*] b*
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (full_reference_link
+      (link_text)
+      (link_label))))
+
+===============================================================================
+Link: a caret that begins its label ends no superscript
+===============================================================================
+2^10 [a][^b]: c
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (full_reference_link
+      (link_text)
+      (link_label))))
+
+===============================================================================
+Link reference definition: a bracket in its label
+===============================================================================
+[[a]: b
+
+-------------------------------------------------------------------------------
+
+(document
+  (link_reference_definition
+    (link_label)
+    (link_destination)))
 
 ===============================================================================
 Link: inline precedence 3
@@ -10790,7 +10907,7 @@ Here's a ref.[^foo]
       (footnote_marker_end))))
 
 ===============================================================================
-Footnote reference: precedence, prefer emphasis
+Footnote reference: its label takes a marker
 ===============================================================================
 
 _[^foo_]
@@ -10799,10 +10916,10 @@ _[^foo_]
 
 (document
   (paragraph
-    (emphasis
-      (emphasis_begin)
-      (content)
-      (emphasis_end))))
+    (footnote_reference
+      (footnote_marker_begin)
+      (reference_label)
+      (footnote_marker_end))))
 
 ===============================================================================
 Footnote reference: right after a marker

@@ -2475,6 +2475,18 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_span_open_check"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "SYMBOL",
           "name": "_emphasis_mark_begin"
         }
@@ -2542,6 +2554,18 @@
             "type": "SYMBOL",
             "name": "strong_begin"
           }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_span_open_check"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "SYMBOL",
@@ -2613,6 +2637,18 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_span_open_check"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "SYMBOL",
           "name": "_superscript_mark_begin"
         }
@@ -2680,6 +2716,18 @@
             "type": "SYMBOL",
             "name": "subscript_begin"
           }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_span_open_check"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "SYMBOL",
@@ -2751,6 +2799,18 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_span_open_check"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "SYMBOL",
           "name": "_highlighted_mark_begin"
         }
@@ -2802,6 +2862,18 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_span_open_check"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "SYMBOL",
           "name": "_insert_mark_begin"
         }
@@ -2851,6 +2923,18 @@
             "type": "SYMBOL",
             "name": "delete_begin"
           }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_span_open_check"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "SYMBOL",
@@ -3323,8 +3407,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "STRING",
-          "value": "["
+          "type": "SYMBOL",
+          "name": "_link_label_open"
         },
         {
           "type": "FIELD",
@@ -3340,11 +3424,26 @@
           }
         },
         {
-          "type": "IMMEDIATE_TOKEN",
+          "type": "ALIAS",
           "content": {
-            "type": "STRING",
-            "value": "]"
-          }
+            "type": "SYMBOL",
+            "name": "_square_bracket_span_end"
+          },
+          "named": false,
+          "value": "]"
+        }
+      ]
+    },
+    "_link_label_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "["
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_square_bracket_span_mark_begin"
         }
       ]
     },
@@ -4521,6 +4620,10 @@
     {
       "type": "SYMBOL",
       "name": "_bracketed_text_open_check"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_span_open_check"
     },
     {
       "type": "SYMBOL",

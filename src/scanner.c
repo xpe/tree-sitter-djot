@@ -110,6 +110,7 @@ typedef enum {
   SQUARE_BRACKET_SPAN_END,
   IMAGE_OPEN_CHECK,
   BRACKETED_TEXT_OPEN_CHECK,
+  SPAN_OPEN_CHECK,
   SQUARE_BRACKET_SPAN_TEXT_CLOSE,
   AUTOLINK_BEGIN,
 
@@ -181,7 +182,9 @@ typedef enum {
   STRONG,
   STRONG_BRACKETED,
   SUPERSCRIPT,
+  SUPERSCRIPT_BRACKETED,
   SUBSCRIPT,
+  SUBSCRIPT_BRACKETED,
   HIGHLIGHTED,
   INSERT,
   DELETE,
@@ -190,6 +193,10 @@ typedef enum {
   PARENS_SPAN,
   CURLY_BRACKET_SPAN,
   SQUARE_BRACKET_SPAN,
+  // A `[` in text whose `]` is ahead. It's no element, but an element that begins
+  // between the two ends before the `]` or not at all. An element around it may
+  // end before the `]` where the scan ahead has misread the text.
+  BRACKET_PAIR,
 } InlineType;
 
 // What kind of span we should parse.
@@ -198,21 +205,38 @@ typedef enum {
   SpanSingle,
   // Only delimited by a curly bracketed tags, for example `{= highlight =}`.
   SpanBracketed,
-  // Either single or bracketed, for example `^superscript^}`.
-  SpanBracketedAndSingle,
-  // Either single or bracketed, but no whitespace next to the single tags.
-  // For example `_emphasis_}` (but not `_ emphasis _`).
-  SpanBracketedAndSingleNoWhitespace,
+  // Single, but no whitespace next to the tags.
+  // For example `_emphasis_` (but not `_ emphasis _`).
+  SpanSingleNoWhitespace,
 } SpanType;
 
 typedef struct {
   InlineType type;
   // Different types may use `data` differently.
   // Spans use it to count how many fallback symbols was returned after the
-  // opening tag.
+  // opening tag, or `SPAN_IS_DECIDED`.
   // Verbatim counts the number of open and closing ticks.
   uint8_t data;
 } Inline;
+
+// What does an opening marker such as `*` or `[` begin?
+typedef enum {
+  // Nothing, as an element around it ends first, or the paragraph does.
+  OPENS_NOTHING,
+  // A pair of brackets in text.
+  OPENS_BRACKETS,
+  // An element.
+  OPENS_ELEMENT,
+  // The scan ahead can't tell, because of markup that it doesn't read.
+  OPENS_UNKNOWN,
+} Opening;
+
+// How many opening markers can a scan ahead keep track of?
+#define MAX_OPEN_MARKERS 512
+
+// The `data` of a span whose end the scanner has found ahead. A marker in it that
+// begins nothing says nothing about the span.
+static const uint8_t SPAN_IS_DECIDED = UINT8_MAX;
 
 // How the line begins that the next token is on.
 //
@@ -317,38 +341,14 @@ static const uint8_t STATE_AFTER_NON_WHITESPACE_CHECK = 1 << 3;
 // `  \``). Cleared at the start of every dispatch — single-invocation lifetime.
 static const uint8_t STATE_CONSUMED_INDENT_AT_SCAN_START = 1 << 4;
 
-// 2-bit slot: which of `*`/`_` precedes a `[`.
-// Needed because they emit a non-whitespace check.
-// The scanner's next token clears it, because only the check of that `[` reads it.
-static const uint8_t STATE_PENDING_OPENER_MASK = 3 << 5;
-
 // Gates the block-attribute-trailing bridge so it can't fire after an ordinary
 // `>` continuation. Cleared at the next line start.
 static const uint8_t STATE_BLOCK_ATTRIBUTE_TRAILING = 1 << 7;
 
-static char pending_opener_marker(uint8_t state) {
-  switch (state & STATE_PENDING_OPENER_MASK) {
-  case 1 << 5:
-    return '*';
-  case 2 << 5:
-    return '_';
-  default:
-    return 0;
-  }
-}
-
-static uint8_t encode_pending_opener(char marker) {
-  switch (marker) {
-  case '*':
-    return 1 << 5;
-  case '_':
-    return 2 << 5;
-  default:
-    return 0;
-  }
-}
-
 static BlockStart begin_line(Scanner *s, TSLexer *lexer);
+static bool mark_span_begin(Scanner *s, TSLexer *lexer,
+                            const bool *valid_symbols, InlineType inline_type,
+                            TokenType token);
 static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                    LineScan *line);
 static TokenType scan_list_marker_token(Scanner *s, TSLexer *lexer);
@@ -616,6 +616,15 @@ static Inline *peek_inline(Scanner *s) {
   }
 }
 
+// Is an element open? Drops the pairs of brackets that are open inside it, or at
+// the end of the text.
+static bool has_open_element(Scanner *s) {
+  while (s->open_inline.size > 0 && peek_inline(s)->type == BRACKET_PAIR) {
+    remove_inline(s);
+  }
+  return s->open_inline.size > 0;
+}
+
 static bool disallow_newline(Block *top) {
   if (!top)
     return false;
@@ -643,6 +652,16 @@ static Block *find_block(Scanner *s, BlockType type) {
 static uint8_t open_block_quotes(Scanner *s) {
   Block *innermost = find_block(s, BLOCK_QUOTE);
   return innermost ? innermost->data : 0;
+}
+
+// Is a block open that can end a paragraph at a line that isn't blank?
+static bool in_container(Scanner *s) {
+  for (size_t i = 0; i < s->open_blocks.size; ++i) {
+    if (array_get(&s->open_blocks, i)->type != SECTION) {
+      return true;
+    }
+  }
+  return false;
 }
 
 static Block *find_list(Scanner *s) {
@@ -1551,7 +1570,7 @@ static bool parse_link_ref_def_label_end(Scanner *s, TSLexer *lexer) {
   }
 
   // Prevent inline from reaching outside of the link label.
-  if (s->open_inline.size > 0) {
+  if (has_open_element(s)) {
     return false;
   }
 
@@ -2027,7 +2046,7 @@ static bool parse_table_cell_end(Scanner *s, TSLexer *lexer) {
     return false;
   }
   // Can only close a cell (or row) if all inline spans have been closed.
-  if (s->open_inline.size > 0) {
+  if (has_open_element(s)) {
     return false;
   }
 
@@ -2585,7 +2604,7 @@ static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
   }
 
   // Only allow `NEWLINE_INLINE` style of newlines with open inline elements.
-  if (s->open_inline.size > 0) {
+  if (has_open_element(s)) {
     return false;
   }
 
@@ -2656,9 +2675,11 @@ static SpanType inline_span_type(InlineType type) {
   case STRONG:
   case SUPERSCRIPT:
   case SUBSCRIPT:
-    return SpanBracketedAndSingleNoWhitespace;
+    return SpanSingleNoWhitespace;
   case EMPHASIS_BRACKETED:
   case STRONG_BRACKETED:
+  case SUPERSCRIPT_BRACKETED:
+  case SUBSCRIPT_BRACKETED:
   case HIGHLIGHTED:
   case INSERT:
   case DELETE:
@@ -2666,6 +2687,7 @@ static SpanType inline_span_type(InlineType type) {
   case PARENS_SPAN:
   case CURLY_BRACKET_SPAN:
   case SQUARE_BRACKET_SPAN:
+  case BRACKET_PAIR:
     return SpanSingle;
   default:
     return SpanSingle;
@@ -2683,8 +2705,10 @@ static char inline_begin_token(InlineType type) {
   case STRONG_BRACKETED:
     return STRONG_MARK_BEGIN;
   case SUPERSCRIPT:
+  case SUPERSCRIPT_BRACKETED:
     return SUPERSCRIPT_MARK_BEGIN;
   case SUBSCRIPT:
+  case SUBSCRIPT_BRACKETED:
     return SUBSCRIPT_MARK_BEGIN;
   case HIGHLIGHTED:
     return HIGHLIGHTED_MARK_BEGIN;
@@ -2714,8 +2738,10 @@ static char inline_end_token(InlineType type) {
   case STRONG_BRACKETED:
     return STRONG_END;
   case SUPERSCRIPT:
+  case SUPERSCRIPT_BRACKETED:
     return SUPERSCRIPT_END;
   case SUBSCRIPT:
+  case SUBSCRIPT_BRACKETED:
     return SUBSCRIPT_END;
   case HIGHLIGHTED:
     return HIGHLIGHTED_END;
@@ -2743,8 +2769,10 @@ static char inline_marker(InlineType type) {
   case STRONG_BRACKETED:
     return '*';
   case SUPERSCRIPT:
+  case SUPERSCRIPT_BRACKETED:
     return '^';
   case SUBSCRIPT:
+  case SUBSCRIPT_BRACKETED:
     return '~';
   case HIGHLIGHTED:
     return '=';
@@ -2757,6 +2785,7 @@ static char inline_marker(InlineType type) {
   case CURLY_BRACKET_SPAN:
     return '}';
   case SQUARE_BRACKET_SPAN:
+  case BRACKET_PAIR:
     return ']';
   default:
     // Not used as verbatim is parsed separately.
@@ -2772,7 +2801,28 @@ static InlineType inline_type_family(InlineType type) {
   if (type == STRONG_BRACKETED) {
     return STRONG;
   }
+  if (type == SUPERSCRIPT_BRACKETED) {
+    return SUPERSCRIPT;
+  }
+  if (type == SUBSCRIPT_BRACKETED) {
+    return SUBSCRIPT;
+  }
   return type;
+}
+
+static InlineType bracketed_type(InlineType type) {
+  switch (type) {
+  case EMPHASIS:
+    return EMPHASIS_BRACKETED;
+  case STRONG:
+    return STRONG_BRACKETED;
+  case SUPERSCRIPT:
+    return SUPERSCRIPT_BRACKETED;
+  case SUBSCRIPT:
+    return SUBSCRIPT_BRACKETED;
+  default:
+    return type;
+  }
 }
 
 // True for the single-form openers — the two types whose grammar wires up
@@ -2812,49 +2862,35 @@ static bool scan_bracketed_span_end(Scanner *s, TSLexer *lexer, char marker) {
   return true;
 }
 
-// Scan an ending token for a span (`_` or `_}`) if marker == '_'.
-//
-// This routine is responsible for parsing the trailing whitespace in a span,
-// so the token may become a `  _}`.
-//
-// If `whitespace_sensitive == true` then we should not allow a space
-// before the single marker (` _` isn't a valid ending token)
-// and only allow spaces with the bracketed variant.
-static bool scan_span_end(Scanner *s, TSLexer *lexer, char marker,
-                          bool whitespace_sensitive) {
-  // Match `_` or `_}`
-  if (lexer->lookahead == marker) {
-    advance(s, lexer);
-    if (lexer->lookahead == '}') {
-      advance(s, lexer);
-    }
-    return true;
-  }
+// Scan the marker that ends an element, such as `_` for `_a_` and `_}` for
+// `{_a_}`.
+static bool scan_span_end_marker(Scanner *s, TSLexer *lexer, InlineType type) {
+  char marker = inline_marker(type);
 
-  if (whitespace_sensitive && consume_whitespace(s, lexer) == 0) {
-    return false;
-  }
-
-  // Only match `_}`.
-  return scan_bracketed_span_end(s, lexer, marker);
-}
-
-static bool scan_span_end_marker(Scanner *s, TSLexer *lexer,
-                                 InlineType element) {
-  char marker = inline_marker(element);
-
-  switch (inline_span_type(element)) {
+  switch (inline_span_type(type)) {
   case SpanSingle:
     return scan_single_span_end(s, lexer, marker);
   case SpanBracketed:
+    // The content of a span that also has a single form has no space at its end.
+    // The token takes that space in, so it may become a `  _}`.
+    if (inline_type_family(type) != type) {
+      consume_whitespace(s, lexer);
+    }
     return scan_bracketed_span_end(s, lexer, marker);
-  case SpanBracketedAndSingle:
-    return scan_span_end(s, lexer, marker, false);
-  case SpanBracketedAndSingleNoWhitespace:
-    return scan_span_end(s, lexer, marker, true);
+  case SpanSingleNoWhitespace:
+    // ` _` ends nothing, and `_}` only ends what `{_` began.
+    return scan_single_span_end(s, lexer, marker) && lexer->lookahead != '}';
   default:
     return false;
   }
+}
+
+// Scan past the end of a line and the next one's indentation. Does the paragraph
+// go on there?
+static bool scan_next_line(Scanner *s, TSLexer *lexer) {
+  advance(s, lexer);
+  consume_whitespace(s, lexer);
+  return !lexer->eof(lexer) && lexer->lookahead != '\n';
 }
 
 // Returns true if the lookahead matches the `top` end marker.
@@ -2912,46 +2948,42 @@ static bool scan_until(Scanner *s, TSLexer *lexer, char c, const Inline *top) {
   return false;
 }
 
-// Scan to the matching `]` for an already-consumed `[`, counting nested
-// brackets. Aborts if `top`'s close marker appears inside the region
-// (e.g. `*![*](y)` would close enclosing strong).
-static bool scan_balanced_close_bracket(Scanner *s, TSLexer *lexer,
-                                        const Inline *top) {
-  int depth = 1;
+// Which closing marker ends an open element? A marker that needs a `}` after it,
+// as in `*}`, has this bit.
+static const uint8_t BRACED = 1 << 7;
+// The `]` of a link's label. Unlike the `]` of a link's text, no `(` or `[` goes
+// on with the link after it.
+static const uint8_t LABEL_END = 0;
+
+static uint8_t closing_marker(InlineType type) {
+  uint8_t marker = inline_marker(type);
+  return inline_span_type(type) == SpanBracketed ? marker | BRACED : marker;
+}
+
+// Does the character begin a span after a `{`, and end it before a `}`?
+static bool is_span_marker(int32_t c) {
+  return c == '*' || c == '_' || c == '^' || c == '~' || c == '=' ||
+         c == '+' || c == '-';
+}
+
+// The number of open markers up to the innermost that `closer` ends, or 0.
+static size_t find_opening(const uint8_t *open, size_t count, uint8_t closer) {
+  while (count > 0 && open[count - 1] != closer) {
+    --count;
+  }
+  return count;
+}
+
+// Scan the content of a verbatim that began with `ticks` backticks, and the
+// backticks that end it. Returns false if the paragraph ends first.
+static bool scan_verbatim_end(Scanner *s, TSLexer *lexer, uint8_t ticks) {
   while (!lexer->eof(lexer)) {
-    // Match own `]` first before wrapping `[]` tries to close.
-    // In for example: `[[a](b)](c)`.
-    if (lexer->lookahead == ']') {
-      depth--;
-      if (depth == 0) {
+    if (lexer->lookahead == '`') {
+      if (consume_chars(s, lexer, '`') == ticks) {
         return true;
       }
-      advance(s, lexer);
-      continue;
-    }
-
-    if (top) {
-      bool consumed_marker = false;
-      if (try_consume_span_end_marker(s, lexer, top, &consumed_marker)) {
-        return false;
-      }
-      if (consumed_marker) {
-        continue;
-      }
-    }
-
-    if (lexer->lookahead == '[') {
-      depth++;
-      advance(s, lexer);
-    } else if (lexer->lookahead == '\\') {
-      advance(s, lexer);
-      if (!lexer->eof(lexer)) {
-        advance(s, lexer);
-      }
     } else if (lexer->lookahead == '\n') {
-      advance(s, lexer);
-      consume_whitespace(s, lexer);
-      if (lexer->lookahead == '\n') {
+      if (!scan_next_line(s, lexer)) {
         return false;
       }
     } else {
@@ -2961,107 +2993,282 @@ static bool scan_balanced_close_bracket(Scanner *s, TSLexer *lexer,
   return false;
 }
 
-// Validates the destination/label trailing part of a link or image structure.
-// Lexer should be positioned just past the closing `]` of the description/text.
-// Doesn't balance parens since djot URLs terminate at the first unescaped `)`.
-static bool scan_link_destination_or_label(Scanner *s, TSLexer *lexer,
-                                           const Inline *top) {
-  if (lexer->lookahead == '(') {
-    advance(s, lexer);
-    return scan_until(s, lexer, ')', top);
-  } else if (lexer->lookahead == '[') {
-    advance(s, lexer);
-    if (lexer->lookahead == ']') {
-      // Collapsed `[]`.
-      return true;
-    }
-    return scan_until(s, lexer, ']', top);
-  }
-  return false;
-}
-
-// Zero-width gate that stops image early if `![` isn't closed by a `]`.
-// Also checks for "shorter element wins" precedence like `*![*](y)`
-static bool parse_image_open_check(Scanner *s, TSLexer *lexer,
-                                   const bool *valid_symbols) {
-  if (!valid_symbols[IMAGE_OPEN_CHECK]) {
-    return false;
-  }
-  const Inline *top = peek_inline(s);
-
-  if (!scan_balanced_close_bracket(s, lexer, top)) {
-    return false;
-  }
-  advance(s, lexer);
-  if (!scan_link_destination_or_label(s, lexer, top)) {
-    return false;
-  }
-
-  lexer->result_symbol = IMAGE_OPEN_CHECK;
-  return true;
-}
-
-// Validate the `(...)` / `[ref]` / `[]` / `{...}` trailer of a bracketed
-// text. Lexer must be just past the closing `]`.
-static bool scan_bracketed_text_trailer(Scanner *s, TSLexer *lexer,
-                                        const Inline *top) {
-  if (lexer->lookahead == '{') {
-    advance(s, lexer);
-    return scan_until(s, lexer, '}', top);
-  }
-  return scan_link_destination_or_label(s, lexer, top);
-}
-
-// Zero-width gate: emit only if a full `[...](...)` / `[...][ref]` /
-// `[...][]` / `[...]{...}` shape follows AND `top`'s close marker doesn't
-// land inside the region. Example: `*[*](y)` rejects, strong wins.
+// What does the marker begin that the scanner has just passed?
 //
-// It decides at the `[` whether a link or a span begins there, and leaves the
-// parser one way to go on. In `[x](a_b_c_d_e)` that is the link, and the `_`s
-// don't begin an emphasis that would take precedence. In `[a]b](i)`, the `[` is
-// text, and so is the `(` after a later `]`.
-static bool parse_bracketed_text_open_check(Scanner *s, TSLexer *lexer,
-                                            const bool *valid_symbols,
-                                            char pending_opener) {
-  if (!valid_symbols[BRACKETED_TEXT_OPEN_CHECK]) {
-    return false;
+// It's the first marker that can end an open element that does so, and each one
+// that is open inside that element is text then. So in `*a [*](y)` the `[` begins
+// no link, and in `[a *b](y)*` the first `*` begins no strong. A closing marker
+// belongs to the innermost opening one of its kind: `*a [b *c*](y)*` has a strong
+// in a link in a strong.
+//
+// The brackets of a link or a span need an answer. For them, the scan reads markup
+// that it doesn't know as text.
+static Opening scan_opening(Scanner *s, TSLexer *lexer, InlineType type,
+                            bool is_image) {
+  const bool is_bracket = type == SQUARE_BRACKET_SPAN;
+  const Opening unknown = is_bracket ? OPENS_NOTHING : OPENS_UNKNOWN;
+  // What the marker begins if it begins no element.
+  Opening text = OPENS_NOTHING;
+  // The closing markers of what is open, the innermost last.
+  uint8_t open[MAX_OPEN_MARKERS];
+  const size_t outer = s->open_inline.size;
+  if (outer >= MAX_OPEN_MARKERS) {
+    return unknown;
   }
-  const Inline *top = peek_inline(s);
-  // Build a synthetic `top` from any pending opener to prevent
-  // `*[*](y)` to accept a link.
-  Inline synthetic_top;
-  if (top == NULL && pending_opener != 0) {
-    synthetic_top.type = (pending_opener == '_') ? EMPHASIS : STRONG;
-    synthetic_top.data = 0;
-    top = &synthetic_top;
+  for (size_t i = 0; i < outer; ++i) {
+    open[i] = closing_marker(array_get(&s->open_inline, i)->type);
+  }
+  open[outer] = closing_marker(type);
+  size_t count = outer + 1;
+
+  const Block *block = peek_block(s);
+  const bool in_row = block && block->type == TABLE_ROW;
+  const bool sees_line_ends = is_bracket || !in_container(s);
+  // Only a space, and an opening marker, may not come right before the marker
+  // that ends an element such as a strong.
+  bool after_space = false;
+  bool after_opening = true;
+  // Is it after a `:` that may begin a symbol, such as `:a_b:`?
+  bool after_colon = false;
+  // The content of a span that also has a single form ends with no space and no
+  // line end, so the grammar has no `{* *}`. Is only that since its last character?
+  const bool is_trimmed = inline_type_family(type) != type;
+  bool is_blank = is_trimmed;
+
+  // A marker before a `}` is no opening one.
+  if (!is_bracket && !(open[outer] & BRACED) && lexer->lookahead == '}') {
+    return OPENS_NOTHING;
   }
 
-  if (!scan_balanced_close_bracket(s, lexer, top)) {
-    return false;
-  }
-  advance(s, lexer);
+  while (!lexer->eof(lexer)) {
+    if (count == MAX_OPEN_MARKERS) {
+      return unknown;
+    }
+    const int32_t c = lexer->lookahead;
+    const bool blank_before = is_blank;
+    const bool space_before = after_space;
+    const bool opening_before = after_opening;
+    after_space = c == ' ' || c == '\t' || c == '\n';
+    after_opening = false;
+    is_blank = is_trimmed && after_space && (is_blank || c == '\n');
+    after_colon = after_colon && (c == '_' || c == '-' || is_ascii_alnum(c));
 
-  if (!scan_bracketed_text_trailer(s, lexer, top)) {
-    return false;
-  }
+    // The closing marker, and the number of open markers up to the one it ends.
+    uint8_t closer = 0;
+    size_t opening = 0;
+    switch (c) {
+    case '\n':
+      if (!sees_line_ends) {
+        return unknown;
+      }
+      if (!scan_next_line(s, lexer)) {
+        return text;
+      }
+      continue;
+    case '`':
+      if (!scan_verbatim_end(s, lexer, consume_chars(s, lexer, '`'))) {
+        return sees_line_ends ? text : unknown;
+      }
+      continue;
+    case '|':
+      if (in_row) {
+        return text;
+      }
+      advance(s, lexer);
+      continue;
+    case '\\':
+      advance(s, lexer);
+      if (!lexer->eof(lexer) && lexer->lookahead != '\n') {
+        after_space = lexer->lookahead == ' ' || lexer->lookahead == '\t';
+        advance(s, lexer);
+      }
+      continue;
+    case ':':
+      after_colon = true;
+      advance(s, lexer);
+      continue;
+    case '<':
+      // It may begin an autolink.
+      if (!is_bracket) {
+        return unknown;
+      }
+      advance(s, lexer);
+      continue;
+    case '{':
+      advance(s, lexer);
+      if (is_span_marker(lexer->lookahead)) {
+        open[count++] = lexer->lookahead | BRACED;
+        after_opening = true;
+        advance(s, lexer);
+      } else if (!is_bracket) {
+        // It may begin an attribute or a comment.
+        return unknown;
+      }
+      continue;
+    case '[':
+      advance(s, lexer);
+      if (lexer->lookahead == '^') {
+        // The label of a reference to a footnote has no markers.
+        do {
+          advance(s, lexer);
+        } while (lexer->lookahead == '_' || lexer->lookahead == '-' ||
+                 is_ascii_alnum(lexer->lookahead));
+        if (lexer->lookahead == ']') {
+          advance(s, lexer);
+          continue;
+        }
+        if (!is_bracket) {
+          return unknown;
+        }
+      }
+      open[count++] = ']';
+      continue;
+    case ']':
+      advance(s, lexer);
+      closer = c;
+      opening = find_opening(open, count, ']');
+      {
+        size_t label = find_opening(open, count, LABEL_END);
+        if (label > opening) {
+          closer = LABEL_END;
+          opening = label;
+        }
+      }
+      break;
+    case ')':
+      advance(s, lexer);
+      closer = c;
+      opening = find_opening(open, count, c);
+      break;
+    case '=':
+    case '+':
+    case '-':
+    case '*':
+    case '_':
+    case '^':
+    case '~':
+      if (after_colon && c == '_' && !is_bracket) {
+        return unknown;
+      }
+      advance(s, lexer);
+      if (c == '-' && lexer->lookahead == '-' && !is_bracket &&
+          find_opening(open, count, c | BRACED) > 0) {
+        // The grammar reads `--` as a dash, also before the `}` of a `-}`.
+        return unknown;
+      }
+      if (lexer->lookahead == '}') {
+        opening = find_opening(open, count, c | BRACED);
+        if (opening == count && opening_before) {
+          opening = 0;
+        }
+        break;
+      }
+      if (c == '=' || c == '+' || c == '-') {
+        break;
+      }
+      if (!space_before) {
+        opening = find_opening(open, count, c);
+        if (opening == count && opening_before) {
+          opening = 0;
+        }
+      }
+      if (opening == 0 && !is_whitespace_or_end_next(lexer)) {
+        open[count++] = c;
+        after_opening = true;
+      }
+      break;
+    default:
+      advance(s, lexer);
+      continue;
+    }
 
-  lexer->result_symbol = BRACKETED_TEXT_OPEN_CHECK;
-  return true;
+    if (opening == 0) {
+      continue;
+    }
+    if (opening <= outer) {
+      return text;
+    }
+    // Everything inside the element that ends here is closed.
+    count = opening - 1;
+    if (closer == ']' && count == outer) {
+      text = OPENS_BRACKETS;
+    }
+    if (closer == ']' && (lexer->lookahead == '(' || lexer->lookahead == '[')) {
+      // The link goes on with its destination or its label.
+      open[count++] = lexer->lookahead == '(' ? ')' : LABEL_END;
+      advance(s, lexer);
+      // The grammar has one token for `[^`, so this `^` ends no superscript.
+      if (open[count - 1] == LABEL_END && lexer->lookahead == '^') {
+        advance(s, lexer);
+      }
+      continue;
+    }
+    if (count > outer) {
+      continue;
+    }
+    if (closer != ']') {
+      return blank_before ? OPENS_NOTHING : OPENS_ELEMENT;
+    }
+    if (lexer->lookahead == '{' && !is_image) {
+      advance(s, lexer);
+      if (!is_span_marker(lexer->lookahead) &&
+          scan_until(s, lexer, '}', peek_inline(s))) {
+        return OPENS_ELEMENT;
+      }
+    }
+    return text;
+  }
+  return text;
 }
 
-// Consume a `]` and decrement the open SQUARE_BRACKET_SPAN's data counter.
+// Zero-width gate at the `[` of a bracketed text or an image, which decides what
+// the bracket begins and leaves the parser one way to go on. In
+// `[x](a_b_c_d_e)` that is the link, and the `_`s don't begin an emphasis that
+// would take precedence. In `[a]b](i)`, the `[` is text, and so is the `(` after a
+// later `]`.
+static bool parse_bracket_open_check(Scanner *s, TSLexer *lexer,
+                                     const bool *valid_symbols,
+                                     TokenType check) {
+  if (!valid_symbols[check]) {
+    return false;
+  }
+  switch (scan_opening(s, lexer, SQUARE_BRACKET_SPAN,
+                       check == IMAGE_OPEN_CHECK)) {
+  case OPENS_ELEMENT:
+    lexer->result_symbol = check;
+    return true;
+  case OPENS_BRACKETS:
+    // Its `]` ends no link around it, and no element goes on after it.
+    if (!inline_stack_full(s)) {
+      push_inline(s, BRACKET_PAIR, 0);
+    }
+    break;
+  default:
+    break;
+  }
+  lexer->result_symbol = IN_FALLBACK;
+  return valid_symbols[IN_FALLBACK];
+}
+
+// Consume a `]` in text that belongs to a `[` in text: that of the open
+// `BRACKET_PAIR`, or one that the open `SQUARE_BRACKET_SPAN` has counted.
 // Exists separately from `parse_span_end` because state mutations on
-// `return false` get rolled back. Example: `![[a]](u)` nets the inner
-// `[]` pair to 0 here so the outer `]` can emit as SPAN_END.
+// `return false` get rolled back. Example: in `![[a]](u)` this takes the first
+// `]`, so the second can emit as SPAN_END.
 static bool parse_square_bracket_span_text_close(Scanner *s, TSLexer *lexer) {
   if (lexer->lookahead != ']') {
     return false;
   }
-  Inline *target = find_inline(s, SQUARE_BRACKET_SPAN);
-  if (!target || target->data == 0) {
-    return false;
+  Inline *top = peek_inline(s);
+  if (top && top->type == BRACKET_PAIR) {
+    remove_inline(s);
+  } else {
+    Inline *target = find_inline(s, SQUARE_BRACKET_SPAN);
+    if (!target || target->data == 0) {
+      return false;
+    }
+    --target->data;
   }
-  --target->data;
   advance(s, lexer);
   lexer->mark_end(lexer);
   lexer->result_symbol = SQUARE_BRACKET_SPAN_TEXT_CLOSE;
@@ -3154,6 +3361,25 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
   if (!valid_symbols[IN_FALLBACK] && inline_stack_full(s)) {
     return false;
   }
+  // A single `*`/`_` is always followed by a whitespace check, and the
+  // bracketed variant isn't.
+  bool is_single = (s->state & STATE_AFTER_NON_WHITESPACE_CHECK) != 0;
+  InlineType to_push = is_single ? inline_type : bracketed_type(inline_type);
+  bool has_check = inline_span_type(inline_type) != SpanSingle;
+  if (has_check && valid_symbols[SPAN_OPEN_CHECK] &&
+      valid_symbols[IN_FALLBACK]) {
+    switch (scan_opening(s, lexer, to_push, false)) {
+    case OPENS_ELEMENT:
+      // The mark comes next, and asks for the state of the check above.
+      lexer->result_symbol = SPAN_OPEN_CHECK;
+      return true;
+    case OPENS_UNKNOWN:
+      break;
+    default:
+      token = IN_FALLBACK;
+      break;
+    }
+  }
   // Keep emphasis/strong lookahead inside the list paragraph so a shifted
   // GLR parse cannot pair one item's closing marker with the next item's
   // opening marker. Indented continuation lines remain eligible.
@@ -3163,16 +3389,7 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
       return false;
     }
   }
-  // A single `*`/`_` is always followed by a whitespace check.
-  // This detects the single-character version and ignores the double variant
-  // and stores it. Needed to parse `*[*](y)*` as strong.
-  bool prev_was_nws_check = (s->state & STATE_AFTER_NON_WHITESPACE_CHECK) != 0;
-  bool single_form_with_bracket = prev_was_nws_check && lexer->lookahead == '[';
   s->state &= ~STATE_AFTER_NON_WHITESPACE_CHECK;
-  if (single_form_with_bracket && is_single_emphasis_or_strong(inline_type)) {
-    s->state = (s->state & ~STATE_PENDING_OPENER_MASK) |
-               encode_pending_opener(inline_marker(inline_type));
-  }
   // If IN_FALLBACK is valid then it means we're processing the
   // `_symbol_fallback` branch (see `grammar.js`).
   if (valid_symbols[IN_FALLBACK]) {
@@ -3195,26 +3412,19 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
     // emphasis. The solution i found was to do the check when closing the
     // span instead.
     Inline *open = find_inline(s, inline_type);
-    if (open != NULL) {
+    if (open != NULL && open->data < SPAN_IS_DECIDED - 1) {
       ++open->data;
     }
-    // We need to output the token common to both the fallback symbol and
-    // the span so the resolver will detect the collision.
+    // Unless the scan above has decided for the fallback, we need to output the
+    // token common to both the fallback symbol and the span so the resolver will
+    // detect the collision.
     lexer->result_symbol = token;
     return true;
   } else {
-    InlineType to_push = inline_type;
-
-    // Push the bracketed variant for emphasis/strong openers
-    // when there's no preceding no whitespace check.
-    if (inline_type == EMPHASIS && !prev_was_nws_check) {
-      to_push = EMPHASIS_BRACKETED;
-    } else if (inline_type == STRONG && !prev_was_nws_check) {
-      to_push = STRONG_BRACKETED;
-    }
-
+    // Only the check above leaves the mark alone, and only for a span that ends.
+    bool is_decided = has_check && !valid_symbols[SPAN_OPEN_CHECK];
     lexer->result_symbol = token;
-    push_inline(s, to_push, 0);
+    push_inline(s, to_push, is_decided ? SPAN_IS_DECIDED : 0);
     return true;
   }
 }
@@ -3231,17 +3441,20 @@ static bool parse_span_end(Scanner *s, TSLexer *lexer, InlineType element,
   //
   // The `*` isn't allowed to open a span, and that branch should not be
   // valid.
+  if (!has_open_element(s)) {
+    return false;
+  }
   Inline *top = peek_inline(s);
-  if (!top || inline_type_family(top->type) != element) {
+  if (inline_type_family(top->type) != element) {
     return false;
   }
   // If we've chosen any fallback symbols inside the span then we
   // should not accept the span.
-  if (top->data > 0) {
+  if (top->data > 0 && top->data != SPAN_IS_DECIDED) {
     return false;
   }
 
-  if (!scan_span_end_marker(s, lexer, element)) {
+  if (!scan_span_end_marker(s, lexer, top->type)) {
     return false;
   }
 
@@ -3264,7 +3477,7 @@ static bool parse_span(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
   // bracketed close that absorbs a trailing space).
   if (!valid_symbols[begin_token]) {
     bool ws_close =
-        inline_span_type(element) == SpanBracketedAndSingleNoWhitespace &&
+        inline_span_type(element) == SpanSingleNoWhitespace &&
         check_inline_whitespace(lexer);
     if (lexer->lookahead != inline_marker(element) && !ws_close) {
       return false;
@@ -3312,12 +3525,10 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // Needs to be checked before a carriage return is skipped.
   bool at_line_start = may_be_at_line_start(s, lexer) &&
                        lexer->get_column(lexer) == 0;
-  char pending_opener = pending_opener_marker(s->state);
   // Not in a scan for an error, whose state tells the parser if it moved on.
   if (!valid_symbols[ERROR]) {
     s->line_start =
         at_line_start ? line_start_next(lexer) : LINE_BEGINS_WITH_TEXT;
-    s->state &= ~STATE_PENDING_OPENER_MASK;
   }
   // Important to remember to skip all carriage returns.
   if (lexer->lookahead == '\r') {
@@ -3461,7 +3672,7 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   }
 
   // The newline at the end of the paragraph's text has decided that it ends.
-  if (valid_symbols[CLOSE_PARAGRAPH] && s->open_inline.size == 0) {
+  if (valid_symbols[CLOSE_PARAGRAPH] && !has_open_element(s)) {
     lexer->result_symbol = CLOSE_PARAGRAPH;
     return true;
   }
@@ -3484,14 +3695,9 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
-  if (valid_symbols[IMAGE_OPEN_CHECK] &&
-      parse_image_open_check(s, lexer, valid_symbols)) {
-    return true;
-  }
-
-  if (valid_symbols[BRACKETED_TEXT_OPEN_CHECK] &&
-      parse_bracketed_text_open_check(s, lexer, valid_symbols,
-                                      pending_opener)) {
+  if (parse_bracket_open_check(s, lexer, valid_symbols, IMAGE_OPEN_CHECK) ||
+      parse_bracket_open_check(s, lexer, valid_symbols,
+                               BRACKETED_TEXT_OPEN_CHECK)) {
     return true;
   }
 
@@ -3898,6 +4104,8 @@ static char *token_type_s(TokenType t) {
     return "IMAGE_OPEN_CHECK";
   case BRACKETED_TEXT_OPEN_CHECK:
     return "BRACKETED_TEXT_OPEN_CHECK";
+  case SPAN_OPEN_CHECK:
+    return "SPAN_OPEN_CHECK";
   case SQUARE_BRACKET_SPAN_TEXT_CLOSE:
     return "SQUARE_BRACKET_SPAN_TEXT_CLOSE";
   case AUTOLINK_BEGIN:
@@ -4041,10 +4249,6 @@ static void dump_scanner(Scanner *s) {
   printf("  block_quote_level: %u\n", s->block_quote_level);
   printf("  indent: %u\n", s->indent);
   printf("  state: %u\n", s->state);
-  char pending = pending_opener_marker(s->state);
-  if (pending != 0) {
-    printf("    pending_opener: %c\n", pending);
-  }
   printf("===\n");
 }
 

@@ -583,7 +583,11 @@ export default grammar({
         field("end_marker", $.emphasis_end),
       ),
     _emphasis_open: ($) =>
-      seq(field("begin_marker", $.emphasis_begin), $._emphasis_mark_begin),
+      seq(
+        field("begin_marker", $.emphasis_begin),
+        optional($._span_open_check),
+        $._emphasis_mark_begin,
+      ),
     emphasis_begin: ($) => choice("{_", seq("_", $._non_whitespace_check)),
 
     strong: ($) =>
@@ -593,7 +597,11 @@ export default grammar({
         field("end_marker", $.strong_end),
       ),
     _strong_open: ($) =>
-      seq(field("begin_marker", $.strong_begin), $._strong_mark_begin),
+      seq(
+        field("begin_marker", $.strong_begin),
+        optional($._span_open_check),
+        $._strong_mark_begin,
+      ),
     strong_begin: ($) => choice("{*", seq("*", $._non_whitespace_check)),
 
     // The syntax description isn't clear about if non-bracket can contain surrounding spaces.
@@ -607,6 +615,7 @@ export default grammar({
     _superscript_open: ($) =>
       seq(
         field("begin_marker", $.superscript_begin),
+        optional($._span_open_check),
         $._superscript_mark_begin,
       ),
     superscript_begin: ($) => choice("{^", seq("^", $._non_whitespace_check)),
@@ -618,7 +627,11 @@ export default grammar({
         field("end_marker", $.subscript_end),
       ),
     _subscript_open: ($) =>
-      seq(field("begin_marker", $.subscript_begin), $._subscript_mark_begin),
+      seq(
+        field("begin_marker", $.subscript_begin),
+        optional($._span_open_check),
+        $._subscript_mark_begin,
+      ),
     subscript_begin: ($) => choice("{~", seq("~", $._non_whitespace_check)),
 
     highlighted: ($) =>
@@ -630,6 +643,7 @@ export default grammar({
     _highlighted_open: ($) =>
       seq(
         field("begin_marker", $.highlighted_begin),
+        optional($._span_open_check),
         $._highlighted_mark_begin,
       ),
     highlighted_begin: (_) => "{=",
@@ -640,7 +654,11 @@ export default grammar({
         field("end_marker", $.insert_end),
       ),
     _insert_open: ($) =>
-      seq(field("begin_marker", $.insert_begin), $._insert_mark_begin),
+      seq(
+        field("begin_marker", $.insert_begin),
+        optional($._span_open_check),
+        $._insert_mark_begin,
+      ),
     insert_begin: (_) => "{+",
     delete: ($) =>
       seq(
@@ -649,7 +667,11 @@ export default grammar({
         field("end_marker", $.delete_end),
       ),
     _delete_open: ($) =>
-      seq(field("begin_marker", $.delete_begin), $._delete_mark_begin),
+      seq(
+        field("begin_marker", $.delete_begin),
+        optional($._span_open_check),
+        $._delete_mark_begin,
+      ),
     delete_begin: (_) => "{-",
 
     footnote_reference: ($) =>
@@ -788,10 +810,11 @@ export default grammar({
 
     _link_label: ($) =>
       seq(
-        "[",
+        $._link_label_open,
         field("label", alias($._inline, $.link_label)),
-        token.immediate("]"),
+        alias($._square_bracket_span_end, "]"),
       ),
+    _link_label_open: ($) => seq("[", $._square_bracket_span_mark_begin),
     inline_link_destination: ($) =>
       seq(
         $._parens_span_open,
@@ -1138,14 +1161,18 @@ export default grammar({
     // Zero-width gate that stops bracketed text, similarly to the image open check.
     $._bracketed_text_open_check,
 
+    // Zero-width gate after the marker of a span, emitted only if something closes
+    // the span.
+    $._span_open_check,
+
     // Consumes the `]` in a bracketed text and decrements the bracket counter data.
     $._square_bracket_span_text_close,
 
     // Consumes the `<` of an autolink, after a look at what's between it and the `>`.
     $._autolink_begin,
 
-    // A signaling token that's used to signal that a fallback token should be scanned,
-    // and should never be output.
+    // A signaling token that's used to signal that a fallback token should be scanned.
+    // It's only output after a marker that the scanner has found to begin nothing.
     // It's used to notify the external scanner if we're in the fallback branch or in
     // if we're scanning a span. This so the scanner knows if the current element should
     // be stored on the stack or not.
