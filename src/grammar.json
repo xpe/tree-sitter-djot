@@ -1153,12 +1153,34 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "FIELD",
-              "name": "language",
-              "content": {
-                "type": "SYMBOL",
-                "name": "language"
-              }
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "language",
+                  "content": {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_code_language"
+                    },
+                    "named": true,
+                    "value": "language"
+                  }
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_whitespace1"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "type": "BLANK"
@@ -1251,6 +1273,18 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_whitespace1"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "SYMBOL",
           "name": "_eof_or_newline"
         },
@@ -1333,18 +1367,39 @@
           }
         },
         {
-          "type": "FIELD",
-          "name": "language",
-          "content": {
-            "type": "SYMBOL",
-            "name": "language"
-          }
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "language",
+              "content": {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_raw_block_format"
+                },
+                "named": true,
+                "value": "language"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         }
       ]
     },
     "language": {
       "type": "PATTERN",
       "value": "[^\\n\\t \\{\\}=]+"
+    },
+    "_code_language": {
+      "type": "PATTERN",
+      "value": "[^=`\\n\\r\\t ][^`\\n\\r\\t ]*"
+    },
+    "_raw_block_format": {
+      "type": "PATTERN",
+      "value": "[^`\\n\\r\\t ]+"
     },
     "code": {
       "type": "PREC_LEFT",

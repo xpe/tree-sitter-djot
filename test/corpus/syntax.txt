@@ -1303,13 +1303,12 @@ here
     (code_block_marker_end)))
 
 ===============================================================================
-Code block: 3 ` escapes 4
+Code block: a longer fence closes it
 ===============================================================================
 ```
 x
 ````
 y
-```
 
 -------------------------------------------------------------------------------
 
@@ -1317,7 +1316,8 @@ y
   (code_block
     (code_block_marker_begin)
     (code)
-    (code_block_marker_end)))
+    (code_block_marker_end))
+  (paragraph))
 
 ===============================================================================
 Code block: same-length fence with info string is content
@@ -1419,6 +1419,355 @@ Code block: a fence after a block quote marker closes it
       (block_quote_marker)
       (paragraph))))
 
+================================================================================
+Code block: a shorter fence is code
+================================================================================
+
+````
+x
+```
+y
+````
+
+--------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (code)
+    (code_block_marker_end)))
+
+================================================================================
+Code block: a fence of tildes
+================================================================================
+
+~~~
+a
+~~~
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (code)
+    (code_block_marker_end))
+  (paragraph))
+
+================================================================================
+Code block: a longer fence of tildes closes it
+================================================================================
+
+~~~ rust
+a
+~~~~
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (language)
+    (code)
+    (code_block_marker_end))
+  (paragraph))
+
+================================================================================
+Code block: a fence of 256 tildes closes it
+================================================================================
+
+~~~
+a
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (code)
+    (code_block_marker_end))
+  (paragraph))
+
+================================================================================
+Code block: a fence of backticks does not close one of tildes
+================================================================================
+
+~~~
+a
+```
+b
+~~~
+c
+
+--------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (code)
+    (code_block_marker_end))
+  (paragraph))
+
+================================================================================
+Code block: a fence of tildes does not close one of backticks
+================================================================================
+
+```
+a
+~~~
+b
+```
+c
+
+--------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (code)
+    (code_block_marker_end))
+  (paragraph))
+
+================================================================================
+Code block: any characters but spaces and backticks name the language
+================================================================================
+
+~~~ {.a}=b
+x
+~~~
+
+``` c=d
+y
+```
+
+--------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (language)
+    (code)
+    (code_block_marker_end))
+  (code_block
+    (code_block_marker_begin)
+    (language)
+    (code)
+    (code_block_marker_end)))
+
+================================================================================
+Code block: spaces after the language
+================================================================================
+
+~~~ rust  
+a
+~~~  
+
+``` rust	
+b
+```
+
+--------------------------------------------------------------------------------
+
+(document
+  (code_block
+    (code_block_marker_begin)
+    (language)
+    (code)
+    (code_block_marker_end))
+  (code_block
+    (code_block_marker_begin)
+    (language)
+    (code)
+    (code_block_marker_end)))
+
+================================================================================
+Code block: a line with two words after the fence is text
+================================================================================
+
+~~~ a b
+c
+
+``` a b
+c
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))))
+
+================================================================================
+Code block: a line with a backtick after the fence is text
+================================================================================
+
+~~~ a`
+b
+
+``` a`
+b
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))))
+
+================================================================================
+Code block: tildes in a paragraph are text
+================================================================================
+
+a ~~~ b
+~~~
+~~~ c
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph))
+
+================================================================================
+Code block: a fence of tildes ends a heading and a list item
+================================================================================
+
+# h
+~~~
+a
+~~~
+
+- b
+~~~
+c
+~~~
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (code_block
+        (code_block_marker_begin)
+        (code)
+        (code_block_marker_end))
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (paragraph))))
+      (code_block
+        (code_block_marker_begin)
+        (code)
+        (code_block_marker_end)))))
+
+================================================================================
+Code block: a fence of tildes ends a block quote
+================================================================================
+
+> a
+~~~
+b
+~~~
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (paragraph)))
+  (code_block
+    (code_block_marker_begin)
+    (code)
+    (code_block_marker_end)))
+
+================================================================================
+Code block: a fence after a block quote marker and spaces closes it
+================================================================================
+
+> - ~~~
+>   a
+>   ~~~
+>
+>   b
+
+> ```
+> a
+>   ```
+> b
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (code_block
+              (code_block_marker_begin)
+              (code
+                (block_quote_marker)
+                (block_quote_marker))
+              (code_block_marker_end))
+            (block_quote_marker)
+            (block_quote_marker)
+            (paragraph))))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (code_block
+        (code_block_marker_begin)
+        (code
+          (block_quote_marker)
+          (block_quote_marker))
+        (code_block_marker_end))
+      (block_quote_marker)
+      (paragraph))))
+
+================================================================================
+Code block: a fence of tildes hides the closing fence of a div
+================================================================================
+
+:::
+~~~
+:::
+~~~
+:::
+a
+
+--------------------------------------------------------------------------------
+
+(document
+  (div
+    (div_marker_begin)
+    (content
+      (code_block
+        (code_block_marker_begin)
+        (code)
+        (code_block_marker_end)))
+    (div_marker_end))
+  (paragraph))
+
 ===============================================================================
 Raw block: with space before language
 ===============================================================================
@@ -1463,6 +1812,56 @@ y
             (language_marker)
             (language))
           (content)))))
+  (raw_block
+    (raw_block_marker_begin)
+    (raw_block_info
+      (language_marker)
+      (language))
+    (content)
+    (raw_block_marker_end)))
+
+================================================================================
+Raw block: a fence of tildes
+================================================================================
+
+~~~ =html
+<b>
+~~~
+a
+
+--------------------------------------------------------------------------------
+
+(document
+  (raw_block
+    (raw_block_marker_begin)
+    (raw_block_info
+      (language_marker)
+      (language))
+    (content)
+    (raw_block_marker_end))
+  (paragraph))
+
+================================================================================
+Raw block: a format may be empty, and have an equals sign
+================================================================================
+
+``` =
+x
+```
+
+~~~ =a=b 
+y
+~~~
+
+--------------------------------------------------------------------------------
+
+(document
+  (raw_block
+    (raw_block_marker_begin)
+    (raw_block_info
+      (language_marker))
+    (content)
+    (raw_block_marker_end))
   (raw_block
     (raw_block_marker_begin)
     (raw_block_info
@@ -6573,6 +6972,21 @@ Verbatim: at the start of a span
             (content)
             (verbatim_marker_end)))))))
 
+================================================================================
+Verbatim: a marker of a list after an indented backtick begins no list
+================================================================================
+
+  `- a`
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))))
+
 ===============================================================================
 Verbatim: with hash
 ===============================================================================
@@ -8074,6 +8488,7 @@ Subscript: bracketed form allows surrounding spaces
 ===============================================================================
 Subscript: repeated markers across lines don't error
 ===============================================================================
+a
 ~~~
 ~~~ html
 *em*

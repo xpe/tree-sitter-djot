@@ -123,7 +123,8 @@ typedef enum {
 // Note that paragraphs are anonymous and aren't tracked.
 typedef enum {
   BLOCK_QUOTE,
-  CODE_BLOCK,
+  CODE_BLOCK_BACKTICKS,
+  CODE_BLOCK_TILDES,
   DIV,
   SECTION,
   HEADING,
@@ -309,7 +310,7 @@ static const uint8_t STATE_AFTER_NON_WHITESPACE_CHECK = 1 << 3;
 
 // Set within a single scan invocation when `consume_whitespace` at the line
 // start advanced past at least one whitespace char. Functions that emit
-// non-whitespace tokens (e.g. `parse_backtick`) check this and refuse so the
+// non-whitespace tokens (e.g. `VERBATIM_BEGIN`) check this and refuse so the
 // internal lexer can emit `_whitespace1` for the leading indent first — the
 // alternative is the emitted token spanning from the scan-start column (col 0)
 // through the indent, swallowing it (e.g. `verbatim_marker_begin` covering
@@ -352,6 +353,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                    LineScan *line);
 static TokenType scan_list_marker_token(Scanner *s, TSLexer *lexer);
 static TokenType scan_unordered_list_marker_token(Scanner *s, TSLexer *lexer);
+static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
 static uint8_t consume_line_with_char_or_whitespace(Scanner *s, TSLexer *lexer,
                                                     char c);
 
@@ -523,18 +525,20 @@ static void set_line_start(Scanner *s, LineStart line_start) {
   }
 }
 
+// Add to a column. Every column past the 8 bits is the last one, `UINT8_MAX`.
+static uint8_t add_columns(uint8_t column, uint32_t count) {
+  return count < (uint32_t)(UINT8_MAX - column) ? column + count : UINT8_MAX;
+}
+
+// Returns how many there are, or `UINT8_MAX` for more, so that a fence never
+// counts as shorter than one that has fewer characters.
 static uint8_t consume_chars(Scanner *s, TSLexer *lexer, char c) {
   uint8_t count = 0;
   while (lexer->lookahead == c) {
     advance(s, lexer);
-    ++count;
+    count = add_columns(count, 1);
   }
   return count;
-}
-
-// Add to a column. Every column past the 8 bits is the last one, `UINT8_MAX`.
-static uint8_t add_columns(uint8_t column, uint32_t count) {
-  return count < (uint32_t)(UINT8_MAX - column) ? column + count : UINT8_MAX;
 }
 
 static uint8_t consume_whitespace(Scanner *s, TSLexer *lexer) {
@@ -809,26 +813,45 @@ static bool parse_verbatim_content(Scanner *s, TSLexer *lexer) {
   return true;
 }
 
-// A closing code fence must be bare; an info string after the ticks means it
-// can't close, so the line is content.
-static bool fence_has_info_string(Scanner *s, TSLexer *lexer) {
-  while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-    advance(s, lexer);
-  }
-  return lexer->lookahead != '\n' && lexer->lookahead != '\r' &&
-         !lexer->eof(lexer);
+static bool is_code_block(const Block *block) {
+  return block && (block->type == CODE_BLOCK_BACKTICKS ||
+                   block->type == CODE_BLOCK_TILDES);
 }
 
-static bool try_end_code_block(Scanner *s, TSLexer *lexer, uint8_t ticks) {
+// Scan the rest of a line that begins with `length` backticks or tildes. Are they a
+// fence that may begin a code block? Only one word may follow them, the info string,
+// and it has no backtick. A line with other text is a paragraph.
+static bool scan_code_fence(Scanner *s, TSLexer *lexer, uint8_t length) {
+  if (length < 3) {
+    return false;
+  }
+  consume_whitespace(s, lexer);
+  while (!is_whitespace_or_end_next(lexer) && lexer->lookahead != '`') {
+    // `advance` would skip a carriage return, which ends the word.
+    lexer->advance(lexer, false);
+  }
+  return scan_rest_is_blank(s, lexer);
+}
+
+// End the open code block at a fence of the kind that began it, if the fence is at
+// least as long and nothing follows it. Every other line is code.
+static bool parse_code_block_end(Scanner *s, TSLexer *lexer,
+                                 const bool *valid_symbols) {
+  if (!valid_symbols[CODE_BLOCK_END] && !valid_symbols[BLOCK_CLOSE]) {
+    return false;
+  }
+  // The marker of a block quote leaves the spaces after it to the code.
+  consume_whitespace(s, lexer);
   Block *top = peek_block(s);
-  if (!top || top->type != CODE_BLOCK) {
+  char marker = top->type == CODE_BLOCK_TILDES ? '~' : '`';
+  if (consume_chars(s, lexer, marker) < top->data ||
+      !scan_rest_is_blank(s, lexer)) {
     return false;
   }
-  if (top->data != ticks) {
-    return false;
-  }
-  if (fence_has_info_string(s, lexer)) {
-    return false;
+  if (!valid_symbols[CODE_BLOCK_END]) {
+    // This token is empty. The one after it is the fence, and ends the block.
+    lexer->result_symbol = BLOCK_CLOSE;
+    return true;
   }
   remove_block(s);
   lexer->mark_end(lexer);
@@ -836,74 +859,43 @@ static bool try_end_code_block(Scanner *s, TSLexer *lexer, uint8_t ticks) {
   return true;
 }
 
-static bool try_close_code_block(Scanner *s, TSLexer *lexer, uint8_t ticks) {
-  Block *top = peek_block(s);
-  if (!top || top->type != CODE_BLOCK) {
+// Begin a code block at a fence of backticks or tildes. Backticks that are no fence
+// begin or end a verbatim, and such tildes are text or mark a subscript.
+static bool parse_code_block_begin_or_verbatim(Scanner *s, TSLexer *lexer,
+                                               const bool *valid_symbols) {
+  if (lexer->lookahead != '`' && lexer->lookahead != '~') {
     return false;
   }
-  if (top->data != ticks) {
+  char marker = lexer->lookahead;
+  bool may_be_verbatim = marker == '`' && (valid_symbols[VERBATIM_BEGIN] ||
+                                           valid_symbols[VERBATIM_END]);
+  if (!valid_symbols[CODE_BLOCK_BEGIN] && !may_be_verbatim) {
     return false;
   }
-  if (fence_has_info_string(s, lexer)) {
-    return false;
-  }
-  lexer->result_symbol = BLOCK_CLOSE;
-  return true;
-}
 
-static bool try_begin_code_block(Scanner *s, TSLexer *lexer, uint8_t ticks) {
-  Block *top = peek_block(s);
-  if (top && top->type == CODE_BLOCK) {
-    return false;
-  }
-  push_block(s, CODE_BLOCK, ticks);
+  uint8_t length = consume_chars(s, lexer, marker);
+  // The scan of the fence looks ahead, and each token ends before that.
   lexer->mark_end(lexer);
-  lexer->result_symbol = CODE_BLOCK_BEGIN;
-  return true;
-}
-
-static bool parse_backtick(Scanner *s, TSLexer *lexer,
-                           const bool *valid_symbols) {
-  if (!valid_symbols[CODE_BLOCK_BEGIN] && !valid_symbols[CODE_BLOCK_END] &&
-      !valid_symbols[BLOCK_CLOSE] && !valid_symbols[VERBATIM_BEGIN] &&
-      !valid_symbols[VERBATIM_END]) {
-    return false;
-  }
-
-  uint8_t ticks = consume_chars(s, lexer, '`');
-  if (ticks == 0) {
-    return false;
-  }
-
-  if (ticks >= 3) {
-    if (valid_symbols[CODE_BLOCK_END] && try_end_code_block(s, lexer, ticks)) {
-      return true;
-    }
-    if (valid_symbols[BLOCK_CLOSE] && try_close_code_block(s, lexer, ticks)) {
-      return true;
-    }
-    if (valid_symbols[CODE_BLOCK_BEGIN] &&
-        try_begin_code_block(s, lexer, ticks)) {
-      return true;
-    }
+  if (valid_symbols[CODE_BLOCK_BEGIN] && scan_code_fence(s, lexer, length)) {
+    push_block(s, marker == '~' ? CODE_BLOCK_TILDES : CODE_BLOCK_BACKTICKS,
+               length);
+    lexer->result_symbol = CODE_BLOCK_BEGIN;
+    return true;
   }
 
   // Verbatim is not allowed to consume indent spaces.
-  if (s->state & STATE_CONSUMED_INDENT_AT_SCAN_START) {
+  if (!may_be_verbatim || (s->state & STATE_CONSUMED_INDENT_AT_SCAN_START)) {
     return false;
   }
-
   Inline *top = peek_inline(s);
   if (valid_symbols[VERBATIM_END] && top && top->type == VERBATIM) {
     remove_inline(s);
-    lexer->mark_end(lexer);
     lexer->result_symbol = VERBATIM_END;
     return true;
   }
   if (valid_symbols[VERBATIM_BEGIN]) {
-    lexer->mark_end(lexer);
+    push_inline(s, VERBATIM, length);
     lexer->result_symbol = VERBATIM_BEGIN;
-    push_inline(s, VERBATIM, ticks);
     return true;
   }
   return false;
@@ -961,8 +953,7 @@ static uint8_t scan_block_quote_markers(Scanner *s, TSLexer *lexer,
 // May a block begin here? A code block takes its lines whole, and inside a
 // paragraph only inline elements begin.
 static bool may_begin_block(Scanner *s, const bool *valid_symbols) {
-  Block *top = peek_block(s);
-  return s->open_inline.size == 0 && !(top && top->type == CODE_BLOCK) &&
+  return s->open_inline.size == 0 && !is_code_block(peek_block(s)) &&
          (valid_symbols[BLOCK_QUOTE_BEGIN] || !valid_symbols[VERBATIM_BEGIN]);
 }
 
@@ -2281,15 +2272,9 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
     break;
   }
   case '`':
-    if (consume_chars(s, lexer, '`') < 3) {
-      return START_PARAGRAPH;
-    }
-    // Only the name of a language may follow the ticks.
-    consume_whitespace(s, lexer);
-    while (!is_whitespace_or_end_next(lexer) && lexer->lookahead != '`') {
-      advance(s, lexer);
-    }
-    found = scan_rest_is_blank(s, lexer);
+  case '~':
+    found = scan_code_fence(s, lexer,
+                            consume_chars(s, lexer, lexer->lookahead));
     break;
   case '-':
   case '*':
@@ -2416,8 +2401,7 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
                       : START_PARAGRAPH;
     line->table_row = false;
   }
-  bool in_code = count == s->open_blocks.size && count > 0 &&
-                 peek_block(s)->type == CODE_BLOCK;
+  bool in_code = count == s->open_blocks.size && is_code_block(peek_block(s));
 
   for (size_t i = 0; i < count; ++i) {
     Block *b = array_get(&s->open_blocks, i);
@@ -3404,8 +3388,15 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
   // Needs to be done before indented content spacer and list item continuation
-  if (lexer->lookahead == '`' && parse_backtick(s, lexer, valid_symbols)) {
+  uint32_t begin = s->advanced;
+  if (is_code_block(top)
+          ? parse_code_block_end(s, lexer, valid_symbols)
+          : parse_code_block_begin_or_verbatim(s, lexer, valid_symbols)) {
     return true;
+  }
+  // No scan may go on after the characters that this one has passed.
+  if (s->advanced > begin) {
+    return false;
   }
   if (lexer->lookahead == ':' && parse_colon(s, lexer, valid_symbols)) {
     return true;
@@ -3898,8 +3889,10 @@ static char *block_type_s(BlockType t) {
     return "DIV";
   case BLOCK_QUOTE:
     return "BLOCK_QUOTE";
-  case CODE_BLOCK:
-    return "CODE_BLOCK";
+  case CODE_BLOCK_BACKTICKS:
+    return "CODE_BLOCK_BACKTICKS";
+  case CODE_BLOCK_TILDES:
+    return "CODE_BLOCK_TILDES";
   case FOOTNOTE:
     return "FOOTNOTE";
   case LINK_REF_DEF:

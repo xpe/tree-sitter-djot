@@ -278,7 +278,12 @@ export default grammar({
       seq(
         alias($._code_block_begin, $.code_block_marker_begin),
         $._whitespace,
-        optional(field("language", $.language)),
+        optional(
+          seq(
+            field("language", alias($._code_language, $.language)),
+            optional($._whitespace1),
+          ),
+        ),
         $._eof_or_newline,
         choice(field("code", $.code), optional($._block_quote_prefix)),
         $._block_close,
@@ -294,6 +299,7 @@ export default grammar({
         alias($._code_block_begin, $.raw_block_marker_begin),
         $._whitespace,
         field("info", $.raw_block_info),
+        optional($._whitespace1),
         $._eof_or_newline,
         choice(
           field("content", alias($.code, $.content)),
@@ -310,10 +316,14 @@ export default grammar({
     raw_block_info: ($) =>
       seq(
         field("marker", alias("=", $.language_marker)),
-        field("language", $.language),
+        optional(field("language", alias($._raw_block_format, $.language))),
       ),
 
     language: (_) => /[^\n\t \{\}=]+/,
+    // After a fence, the language is the rest of the word. The scanner begins a code
+    // block only if one word without a backtick, or nothing, follows the fence.
+    _code_language: (_) => /[^=`\n\r\t ][^`\n\r\t ]*/,
+    _raw_block_format: (_) => /[^`\n\r\t ]+/,
     // Only the last line may end at the end of the file. A repeated line that
     // could would repeat there forever, as an empty line that consumes nothing.
     code: ($) =>
@@ -967,7 +977,7 @@ export default grammar({
     // Matches div markers with varying number of `:`.
     $._div_begin,
     $._div_end,
-    // Matches code block markers with varying number of `.
+    // Matches code block markers with varying number of ` or ~.
     $._code_block_begin,
     $._code_block_end,
     // There are lots of lists in Djot that shouldn't be mixed.
