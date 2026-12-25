@@ -528,7 +528,7 @@ export default grammar({
 
     backslash_escape: (_) => /\\[^\r\n]/,
 
-    autolink: ($) => seq("<", $._autolink_open_check, /[^<>\s]+/, ">"),
+    autolink: ($) => seq(alias($._autolink_begin, "<"), /[^<>\s]+/, ">"),
 
     symbol: (_) => token(seq(":", /[\w\d_-]+/, ":")),
 
@@ -882,11 +882,12 @@ export default grammar({
         ")",
         "]",
         "}",
+        ">",
         // Balances the bracket count to allow nested links inside images
         // for example.
         alias($._square_bracket_span_text_close, "]"),
 
-        // Autolink
+        // A `<` that begins no autolink.
         "<",
 
         // Math
@@ -1118,8 +1119,8 @@ export default grammar({
     // Consumes the `]` in a bracketed text and decrements the bracket counter data.
     $._square_bracket_span_text_close,
 
-    // Zero-width gate that stops an autolink, if there's no `>` that closes it.
-    $._autolink_open_check,
+    // Consumes the `<` of an autolink, after a look at what's between it and the `>`.
+    $._autolink_begin,
 
     // A signaling token that's used to signal that a fallback token should be scanned,
     // and should never be output.

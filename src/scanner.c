@@ -113,7 +113,7 @@ typedef enum {
   IMAGE_OPEN_CHECK,
   BRACKETED_TEXT_OPEN_CHECK,
   SQUARE_BRACKET_SPAN_TEXT_CLOSE,
-  AUTOLINK_OPEN_CHECK,
+  AUTOLINK_BEGIN,
 
   IN_FALLBACK,
 
@@ -3360,31 +3360,35 @@ static bool parse_square_bracket_span_text_close(Scanner *s, TSLexer *lexer) {
   return true;
 }
 
-// Zero-width gate that stops an autolink early if there's no `>` that closes
-// the `<` before any whitespace, or if there's only punctuation in between.
+// Consume the `<` of an autolink.
 //
-// The content of an autolink may be any character. Without this gate the lexer
-// would try the content after every `<`, and prefer it as the longest match over
-// the text and the markup up to the next space. In `(p <0.05)` that would hide
-// the `)`, and in `<_a_ b` the emphasis.
+// An autolink holds a url or an email address: there's a `:` or an `@` between
+// its `<` and the `>` that closes it, and no whitespace and no other `<`.
 //
-// Djot only accepts a url or an email address, but here `<a>` is an autolink
-// too.
-static bool parse_autolink_open_check(TSLexer *lexer) {
-  bool only_punctuation = true;
+// Any other character may be in there, also one that would begin or end other
+// markup. So the whole of `<a:_b_>` is an autolink, and this decides it before
+// the parser reads on. In `<_a_>`, the `<` and the `>` are text around an
+// emphasis.
+static bool parse_autolink_begin(TSLexer *lexer) {
+  if (lexer->lookahead != '<') {
+    return false;
+  }
+  // Not `advance`, which skips a carriage return.
+  lexer->advance(lexer, false);
+  lexer->mark_end(lexer);
+  bool is_url_or_email = false;
   while (!lexer->eof(lexer)) {
     int32_t c = lexer->lookahead;
     if (c == '>') {
-      lexer->result_symbol = AUTOLINK_OPEN_CHECK;
-      return !only_punctuation;
+      lexer->result_symbol = AUTOLINK_BEGIN;
+      return is_url_or_email;
     }
     if (c == '<' || c == ' ' || ('\t' <= c && c <= '\r')) {
       return false;
     }
-    if (c > 127 || is_decimal(c) || is_lower_alpha(c) || is_upper_alpha(c)) {
-      only_punctuation = false;
+    if (c == ':' || c == '@') {
+      is_url_or_email = true;
     }
-    // Not `advance`, which skips a carriage return.
     lexer->advance(lexer, false);
   }
   return false;
@@ -4050,12 +4054,12 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
-  // Verbatim or the end of a span takes precedence right after a `<`.
-  //
-  // The scans above may have skipped a space or a marker without a match, and
-  // then the check would look past it, as in `*a < b> c*`.
-  if (valid_symbols[AUTOLINK_OPEN_CHECK] && s->advanced == 0 &&
-      parse_autolink_open_check(lexer)) {
+  // The token may not take in a space before the `<`: neither the indentation of
+  // the line, nor what the scans above have skipped without a match, as in
+  // `*a <b:c>*`.
+  if (valid_symbols[AUTOLINK_BEGIN] && s->advanced == 0 &&
+      !(s->state & STATE_CONSUMED_INDENT_AT_SCAN_START) &&
+      parse_autolink_begin(lexer)) {
     return true;
   }
 
@@ -4330,8 +4334,8 @@ static char *token_type_s(TokenType t) {
     return "BRACKETED_TEXT_OPEN_CHECK";
   case SQUARE_BRACKET_SPAN_TEXT_CLOSE:
     return "SQUARE_BRACKET_SPAN_TEXT_CLOSE";
-  case AUTOLINK_OPEN_CHECK:
-    return "AUTOLINK_OPEN_CHECK";
+  case AUTOLINK_BEGIN:
+    return "AUTOLINK_BEGIN";
 
   case IN_FALLBACK:
     return "IN_FALLBACK";

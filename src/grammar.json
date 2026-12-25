@@ -2318,12 +2318,13 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "STRING",
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_autolink_begin"
+          },
+          "named": false,
           "value": "<"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_autolink_open_check"
         },
         {
           "type": "PATTERN",
@@ -3997,6 +3998,10 @@
           "value": "}"
         },
         {
+          "type": "STRING",
+          "value": ">"
+        },
+        {
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
@@ -4482,7 +4487,7 @@
     },
     {
       "type": "SYMBOL",
-      "name": "_autolink_open_check"
+      "name": "_autolink_begin"
     },
     {
       "type": "SYMBOL",
