@@ -2084,8 +2084,12 @@ static bool parse_table_caption_begin(Scanner *s, TSLexer *lexer) {
     return false;
   }
   advance(s, lexer);
-  push_block(s, TABLE_CAPTION, add_columns(s->indent, 2));
   lexer->mark_end(lexer);
+  // A `^` with nothing after it on its line begins a paragraph.
+  if (scan_rest_is_blank(s, lexer)) {
+    return false;
+  }
+  push_block(s, TABLE_CAPTION, add_columns(s->indent, 2));
   lexer->result_symbol = TABLE_CAPTION_BEGIN;
   return true;
 }
