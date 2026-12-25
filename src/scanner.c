@@ -3890,7 +3890,12 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   }
 
   // Verbatim or the end of a span takes precedence right after a `<`.
-  if (valid_symbols[AUTOLINK_OPEN_CHECK] && parse_autolink_open_check(lexer)) {
+  //
+  // The scans above may have skipped a space or a marker without a match, and
+  // then the check would look past it, as in `*a < b> c*`.
+  if (valid_symbols[AUTOLINK_OPEN_CHECK] &&
+      lexer->get_column(lexer) == start_column &&
+      parse_autolink_open_check(lexer)) {
     return true;
   }
 
