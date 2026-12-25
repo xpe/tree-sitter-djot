@@ -302,8 +302,17 @@
                 "value": "marker"
               },
               {
-                "type": "SYMBOL",
-                "name": "_inline_line"
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "_inline_line"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_eof_or_newline"
+                  }
+                ]
               }
             ]
           }

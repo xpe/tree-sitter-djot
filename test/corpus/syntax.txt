@@ -330,6 +330,36 @@ Heading: continued by a number sign without a space
       (content
         (marker)))))
 
+================================================================================
+Heading: a marker alone on a later line
+================================================================================
+# a
+# 
+b
+
+# 
+# 
+
+c
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)
+        (marker)))
+    (section_content))
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)))
+    (section_content
+      (paragraph))))
+
 ===============================================================================
 Heading: before list
 ===============================================================================

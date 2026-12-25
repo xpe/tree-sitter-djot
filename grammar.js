@@ -82,9 +82,14 @@ export default grammar({
       ),
     _heading_content: ($) =>
       seq(
-        // The first line may be empty, and the next one continues it.
+        // Each line may be empty after its marker, and the next one continues it.
         choice($._inline_line, $._eof_or_newline),
-        repeat(seq(alias($._heading_continuation, $.marker), $._inline_line)),
+        repeat(
+          seq(
+            alias($._heading_continuation, $.marker),
+            choice($._inline_line, $._eof_or_newline),
+          ),
+        ),
       ),
 
     list: ($) => prec.left(choice($._list, $._list_definition)),
