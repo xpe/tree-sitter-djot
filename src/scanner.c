@@ -351,8 +351,6 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
                             TokenType token);
 static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                    LineScan *line);
-static TokenType scan_list_marker_token(Scanner *s, TSLexer *lexer);
-static TokenType scan_unordered_list_marker_token(Scanner *s, TSLexer *lexer);
 static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
 static uint8_t consume_line_with_char_or_whitespace(Scanner *s, TSLexer *lexer,
                                                     char c);
@@ -504,6 +502,18 @@ static bool is_whitespace_or_end_next(TSLexer *lexer) {
   default:
     return lexer->eof(lexer);
   }
+}
+
+// Scan what has to follow a marker such as `#` or `1.`: whitespace, of which the
+// marker takes in one character, or the end of the line.
+static bool scan_marker_end(Scanner *s, TSLexer *lexer) {
+  if (!is_whitespace_or_end_next(lexer)) {
+    return false;
+  }
+  if (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+    advance(s, lexer);
+  }
+  return true;
 }
 
 // How the line begins whose first character is the lookahead.
@@ -934,14 +944,14 @@ static bool parse_code_block_begin_or_verbatim(Scanner *s, TSLexer *lexer,
   return false;
 }
 
-// Scan a '+ ' or similar.
+// Scan a '+ ' or similar. A bullet may also end the file, but not its line.
 static bool scan_bullet_list_marker(Scanner *s, TSLexer *lexer, char marker) {
   if (lexer->lookahead != marker) {
     return false;
   }
   advance(s, lexer);
   if (lexer->lookahead != ' ') {
-    return false;
+    return lexer->eof(lexer);
   }
   advance(s, lexer);
   return true;
@@ -1278,6 +1288,9 @@ static TokenType scan_ordered_list_marker_token_type(Scanner *s,
     }
   case '.':
     // a.
+    if (surrounding_parens) {
+      return IGNORED;
+    }
     advance(s, lexer);
     switch (list_type) {
     case DECIMAL:
@@ -1304,15 +1317,10 @@ static TokenType scan_ordered_list_marker_token(Scanner *s, TSLexer *lexer) {
     return res;
   }
 
-  if (lexer->lookahead == ' ') {
-    advance(s, lexer);
-    return res;
-  } else {
-    return IGNORED;
-  }
+  return scan_marker_end(s, lexer) ? res : IGNORED;
 }
 
-// Scans a task marker box, e.g. `[x] `.
+// Scans a task marker box, e.g. `[x] `, which may also end its line.
 static bool scan_task_list_marker(Scanner *s, TSLexer *lexer) {
   if (lexer->lookahead != '[') {
     return false;
@@ -1327,45 +1335,7 @@ static bool scan_task_list_marker(Scanner *s, TSLexer *lexer) {
     return false;
   }
   advance(s, lexer);
-  return lexer->lookahead == ' ';
-}
-
-static TokenType scan_unordered_list_marker_token(Scanner *s, TSLexer *lexer) {
-  // A task marker token can be started with any of `-`, `*`, or `+` and
-  // still be of the same type.
-  if (scan_bullet_list_marker(s, lexer, '-')) {
-    if (scan_task_list_marker(s, lexer)) {
-      return LIST_MARKER_TASK_BEGIN;
-    } else {
-      return LIST_MARKER_DASH;
-    }
-  }
-  if (scan_bullet_list_marker(s, lexer, '*')) {
-    if (scan_task_list_marker(s, lexer)) {
-      return LIST_MARKER_TASK_BEGIN;
-    } else {
-      return LIST_MARKER_STAR;
-    }
-  }
-  if (scan_bullet_list_marker(s, lexer, '+')) {
-    if (scan_task_list_marker(s, lexer)) {
-      return LIST_MARKER_TASK_BEGIN;
-    } else {
-      return LIST_MARKER_PLUS;
-    }
-  }
-  if (scan_bullet_list_marker(s, lexer, ':')) {
-    return LIST_MARKER_DEFINITION;
-  }
-  return IGNORED;
-}
-
-static TokenType scan_list_marker_token(Scanner *s, TSLexer *lexer) {
-  TokenType unordered = scan_unordered_list_marker_token(s, lexer);
-  if (unordered != IGNORED) {
-    return unordered;
-  }
-  return scan_ordered_list_marker_token(s, lexer);
+  return is_whitespace_or_end_next(lexer);
 }
 
 // May a list's item or a footnote begin here? At the last column that the scanner
@@ -1441,10 +1411,11 @@ static bool parse_list_marker_or_thematic_break(
   advance(s, lexer);
 
   // We should prioritize a thematic break over lists.
-  // We need to remember if a '- ' is found, which means we can open a list.
+  // We need to remember if a '- ' is found, which means we can open a list. A '-'
+  // may also end the file, but not its line.
   bool can_be_list_marker =
       (valid_symbols[marker_type] || valid_symbols[LIST_MARKER_TASK_BEGIN]) &&
-      may_begin_item(s) && lexer->lookahead == ' ';
+      may_begin_item(s) && (lexer->lookahead == ' ' || lexer->eof(lexer));
 
   // We have now checked the two first characters.
   uint32_t marker_count = lexer->lookahead == marker ? 2 : 1;
@@ -1457,6 +1428,7 @@ static bool parse_list_marker_or_thematic_break(
   // only consumes these two characters.
   advance(s, lexer);
   lexer->mark_end(lexer);
+  uint32_t marker_end = s->advanced;
 
   // Check a thematic break that can span the entire line.
   if (can_be_thematic_break) {
@@ -1469,7 +1441,9 @@ static bool parse_list_marker_or_thematic_break(
   }
 
   if (can_be_list_marker) {
-    if (valid_symbols[LIST_MARKER_TASK_BEGIN]) {
+    // The look for a thematic break may have passed another marker, and then a
+    // box belongs to that one, as in `- - [ ] a`.
+    if (valid_symbols[LIST_MARKER_TASK_BEGIN] && s->advanced == marker_end) {
       if (scan_task_list_marker(s, lexer)) {
         begin_item(s, LIST_TASK, 5 + consume_whitespace(s, lexer));
         lexer->result_symbol = LIST_MARKER_TASK_BEGIN;
@@ -1720,8 +1694,8 @@ static bool parse_colon(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
 #endif
   advance(s, lexer);
 
-  if (lexer->lookahead == ' ') {
-    // Found a `: `, can only be a list.
+  if (is_whitespace_or_end_next(lexer)) {
+    // Found a `: ` or a `:` that ends its line, can only be a list.
     if (valid_symbols[LIST_MARKER_DEFINITION] && may_begin_item(s)) {
       begin_item(s, LIST_DEFINITION, 2);
       lexer->result_symbol = LIST_MARKER_DEFINITION;
@@ -1805,10 +1779,9 @@ static bool parse_heading(Scanner *s, TSLexer *lexer,
   }
 
   uint8_t hash_count = consume_chars(s, lexer, '#');
-  if (hash_count == 0 || lexer->lookahead != ' ') {
+  if (hash_count == 0 || !scan_marker_end(s, lexer)) {
     return false;
   }
-  advance(s, lexer); // Consume the ' '.
 
   // Sections are created on the root level (or nested inside other
   // sections). They should be closed when a header with the same or fewer
@@ -1840,9 +1813,8 @@ static bool parse_heading_continuation(Scanner *s, TSLexer *lexer,
     if (parse_block_quote(s, lexer, valid_symbols)) {
       return true;
     }
-  } else if (consume_chars(s, lexer, '#') > 0 && lexer->lookahead == ' ') {
-    // The line repeats the heading's marker. A `#` without a space is text.
-    advance(s, lexer);
+  } else if (consume_chars(s, lexer, '#') > 0 && scan_marker_end(s, lexer)) {
+    // The line repeats the heading's marker. A `#` right before text is text.
     lexer->mark_end(lexer);
   }
 
@@ -2290,7 +2262,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                                          : START_PARAGRAPH;
   case '#': {
     uint8_t hashes = consume_chars(s, lexer, '#');
-    found = lexer->lookahead == ' ';
+    found = is_whitespace_or_end_next(lexer);
     if (found) {
       line->heading_level = hashes;
     }
@@ -2299,7 +2271,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
   case ':': {
     uint8_t colons = consume_chars(s, lexer, ':');
     if (colons == 1) {
-      found = lexer->lookahead == ' ';
+      found = is_whitespace_or_end_next(lexer);
       if (found) {
         line->list_marker = LIST_MARKER_DEFINITION;
       }
@@ -2326,7 +2298,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
     // The marker of a list, or a thematic break.
     char marker = lexer->lookahead;
     advance(s, lexer);
-    if (lexer->lookahead == ' ') {
+    if (lexer->lookahead == ' ' || lexer->eof(lexer)) {
       found = true;
       line->list_marker = marker == '-'   ? LIST_MARKER_DASH
                           : marker == '*' ? LIST_MARKER_STAR
@@ -2378,8 +2350,11 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
   default: {
     uint32_t begin = s->advanced;
     uint32_t parens = lexer->lookahead == '(';
-    line->list_marker = scan_ordered_list_marker_token(s, lexer);
-    line->one_letter = s->advanced - begin == 3 + parens;
+    line->list_marker = scan_ordered_list_marker_token_type(s, lexer);
+    line->one_letter = s->advanced - begin == 2 + parens;
+    if (!is_whitespace_or_end_next(lexer)) {
+      line->list_marker = IGNORED;
+    }
     found = line->list_marker != IGNORED;
     break;
   }
@@ -2583,16 +2558,14 @@ static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
   BlockStart start = begin_line(s, lexer);
 
   // In Djot no other block interrupts a paragraph. A line ends it only if the line
-  // is blank, or if a block around the paragraph ends at the line. Where a
-  // block may begin there is no paragraph yet, as after the marker of a list item
-  // whose first line is empty. The next line then begins the paragraph, so it has to
-  // be one by itself.
+  // is blank, or if a block around the paragraph ends at the line. Where a plain
+  // newline may come there is no paragraph yet, as after the marker of a list item
+  // whose first line is empty. The next line then begins a block of its own.
   //
   // A heading has a token of its own for the lines that continue it.
   bool continues_paragraph =
       !blankline && s->blocks_to_close == 0 && start != START_BLANK &&
-      start != START_DIV_END &&
-      !(valid_symbols[BLOCK_QUOTE_BEGIN] && start != START_PARAGRAPH) &&
+      start != START_DIV_END && !valid_symbols[NEWLINE] &&
       !(top && top->type == HEADING);
 
   // Prefer NEWLINE_INLINE for newlines in inline context.
@@ -3599,6 +3572,14 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
       return false;
     }
   }
+  // Where a block may begin, a newline takes in the spaces before it, as after the
+  // marker of an item. So they begin no paragraph. Before text, the spaces are a
+  // token of their own, and no token of this scanner begins with them.
+  if (!at_line_start && valid_symbols[NEWLINE] &&
+      check_inline_whitespace(lexer)) {
+    return scan_rest_is_blank(s, lexer) &&
+           parse_newline(s, lexer, valid_symbols, false);
+  }
   // The last table row of a file that doesn't end with a newline, or a row with
   // spaces after its last `|`. Otherwise the spaces begin a cell, and no token
   // of this scanner begins with them.
@@ -3691,8 +3672,13 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
       lexer->lookahead != ' ' && lexer->lookahead != '\n') {
     return false;
   }
+  begin = s->advanced;
   if (parse_heading(s, lexer, valid_symbols)) {
     return true;
+  }
+  // The same goes for number signs, as in `#- a`.
+  if (s->advanced > begin) {
+    return false;
   }
 
   if (parse_bracket_open_check(s, lexer, valid_symbols, IMAGE_OPEN_CHECK) ||

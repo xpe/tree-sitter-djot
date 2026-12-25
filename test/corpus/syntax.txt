@@ -361,6 +361,167 @@ c
       (paragraph))))
 
 ================================================================================
+Heading: a number sign alone on its line
+================================================================================
+#
+
+#
+a
+
+##
+## b
+
+#
+##
+c
+
+#
+- d
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content))
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)))
+    (section_content
+      (section
+        (heading
+          (marker)
+          (content
+            (marker)))
+        (section_content))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (section
+        (heading
+          (marker)
+          (content
+            (marker)))
+        (section_content))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (paragraph)))))))
+
+================================================================================
+Heading: a number sign alone ends a list item and a block quote
+================================================================================
+- a
+#
+
+> b
+##
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph))))
+  (section
+    (heading
+      (marker)
+      (content))
+    (section_content
+      (block_quote
+        (block_quote_marker)
+        (content
+          (paragraph)))
+      (section
+        (heading
+          (marker)
+          (content))))))
+
+================================================================================
+Heading: a number sign alone in a list item and a block quote
+================================================================================
+- #
+  a
+
+- b
+
+  ##
+
+> #
+> c
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (heading
+          (marker)
+          (content
+            (marker)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)
+        (heading
+          (marker)
+          (content)))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (heading
+        (marker)
+        (content
+          (block_quote_marker)
+          (marker))))))
+
+================================================================================
+Heading: a number sign alone ends the file
+================================================================================
+a
+
+#
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (section
+    (heading
+      (marker)
+      (content))))
+
+================================================================================
+Heading: a tab after the number sign
+================================================================================
+#	a
+#	b
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content
+        (marker)))))
+
+================================================================================
 Heading: ends at a line that begins another block
 ================================================================================
 # a
@@ -4050,6 +4211,83 @@ List: several blank lines before a paragraph
         (paragraph)
         (paragraph)))))
 
+================================================================================
+List: only spaces after a marker
+================================================================================
+-  
+
+1.  
+
+:  
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content)))
+  (list
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content)))
+  (list
+    (list_item
+      (list_marker_definition))))
+
+================================================================================
+List: a paragraph below an empty first line in a block quote
+================================================================================
+> - 
+> a
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (block_quote_marker)
+            (paragraph)))))))
+
+================================================================================
+List: a bullet ends the file
+================================================================================
+- a
+-
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content))))
+
+================================================================================
+List: a bullet and a space end the file
+================================================================================
+- a
+- 
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content))))
+
 ===============================================================================
 List: Immediate blockquote
 ===============================================================================
@@ -4431,6 +4669,75 @@ List: definition
         (paragraph)
         (paragraph)))))
 
+================================================================================
+List: definition without a term
+================================================================================
+:
+a
+
+:
+
+  b
+
+: 
+  - c
+
+:
+: d
+
+> :
+> e
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_definition)
+      (definition
+        (paragraph)))
+    (list_item
+      (list_marker_definition)
+      (definition
+        (paragraph)))
+    (list_item
+      (list_marker_definition)
+      (definition
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph))))))
+    (list_item
+      (list_marker_definition))
+    (list_item
+      (list_marker_definition)
+      (term)))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (list
+        (list_item
+          (list_marker_definition)
+          (definition
+            (block_quote_marker)
+            (paragraph)))))))
+
+================================================================================
+List: the marker of a definition ends the file
+================================================================================
+: a
+:
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_definition)
+      (term))
+    (list_item
+      (list_marker_definition))))
+
 ===============================================================================
 List: ordered list markers
 ===============================================================================
@@ -4707,6 +5014,53 @@ II) x
       (list_marker_upper_roman_parens)
       (list_item_content
         (paragraph)))))
+
+================================================================================
+List: ordered markers alone on their lines
+================================================================================
+1.
+a
+
+2.
+
+  b
+
+(i)
+- c
+
+> a)
+> d
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (paragraph))))
+  (list
+    (list_item
+      (list_marker_lower_roman_parens)
+      (list_item_content)))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (list
+        (list_item
+          (list_marker_lower_alpha_paren)
+          (list_item_content
+            (block_quote_marker)
+            (paragraph)))))))
 
 ===============================================================================
 List: close decimal sublist
@@ -4986,6 +5340,34 @@ List: not tasks
       (list_item_content
         (paragraph)))))
 
+================================================================================
+List: the box of a task ends its line
+================================================================================
+- [ ]
+a
+
+- [x]
+- [X] b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_task
+        (unchecked))
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_task
+        (checked))
+      (list_item_content))
+    (list_item
+      (list_marker_task
+        (checked))
+      (list_item_content
+        (paragraph)))))
+
 ===============================================================================
 List: task list closed
 ===============================================================================
@@ -5101,6 +5483,57 @@ Block quote: a bracket without a space after it is text
       (marker)
       (content
         (marker)))))
+
+================================================================================
+List: an opening parenthesis before a number needs a closing one
+================================================================================
+(1. a
+
+(a.
+
+(1) b
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph)
+  (list
+    (list_item
+      (list_marker_decimal_parens)
+      (list_item_content
+        (paragraph)))))
+
+================================================================================
+List: marker after a colon or a number sign is text
+================================================================================
+:- a
+
+::> b
+
+:# c
+
+#- d
+
+##| e |
+
+- ::- f
+
+:-
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph))))
+  (paragraph))
 
 ===============================================================================
 List: double dash
@@ -5902,6 +6335,25 @@ List: a task begins with a list
               (paragraph)))
           (list_item
             (list_marker_dash)
+            (list_item_content
+              (paragraph))))))))
+
+================================================================================
+List: an item begins with a task
+================================================================================
+- - [ ] a
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_task
+              (unchecked))
             (list_item_content
               (paragraph))))))))
 
@@ -11174,7 +11626,9 @@ Inline: broken things
   (paragraph)
   (paragraph)
   (paragraph)
-  (paragraph)
+  (list
+    (list_item
+      (list_marker_definition)))
   (paragraph)
   (paragraph)
   (paragraph)

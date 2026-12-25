@@ -122,10 +122,13 @@ export default grammar({
       ),
 
     list_marker_task: ($) =>
-      seq(
-        $._list_marker_task_begin,
-        field("checkmark", choice($.checked, $.unchecked)),
-        $._whitespace1,
+      prec.right(
+        seq(
+          $._list_marker_task_begin,
+          field("checkmark", choice($.checked, $.unchecked)),
+          // The box may also end its line.
+          optional($._whitespace1),
+        ),
       ),
     checked: (_) => seq("[", choice("x", "X"), "]"),
     unchecked: (_) => seq("[", " ", "]"),
@@ -144,8 +147,18 @@ export default grammar({
     _list_item_definition: ($) =>
       seq(
         field("marker", $.list_marker_definition),
-        field("term", alias($._paragraph_content, $.term)),
-        choice($._eof_or_newline, $._close_paragraph),
+        choice(
+          seq(
+            field("term", alias($._paragraph_content, $.term)),
+            choice($._eof_or_newline, $._close_paragraph),
+          ),
+          // A marker that ends its line has no term. The definition begins on a
+          // line below it, and a blank line may come first, as after a term.
+          seq(
+            choice($._newline, $._eof_or_newline),
+            optional($._eof_or_newline),
+          ),
+        ),
         field(
           "definition",
           alias(
@@ -166,7 +179,8 @@ export default grammar({
 
     list_item_content: ($) =>
       seq(
-        $._block_with_heading,
+        // The marker may end the file.
+        choice($._block_with_heading, $._eof_or_newline),
         $._indented_content_spacer,
         optional(
           repeat(

@@ -412,34 +412,46 @@
       ]
     },
     "list_marker_task": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_list_marker_task_begin"
-        },
-        {
-          "type": "FIELD",
-          "name": "checkmark",
-          "content": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_list_marker_task_begin"
+          },
+          {
+            "type": "FIELD",
+            "name": "checkmark",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "checked"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "unchecked"
+                }
+              ]
+            }
+          },
+          {
             "type": "CHOICE",
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "checked"
+                "name": "_whitespace1"
               },
               {
-                "type": "SYMBOL",
-                "name": "unchecked"
+                "type": "BLANK"
               }
             ]
           }
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_whitespace1"
-        }
-      ]
+        ]
+      }
     },
     "checked": {
       "type": "SEQ",
@@ -543,28 +555,68 @@
           }
         },
         {
-          "type": "FIELD",
-          "name": "term",
-          "content": {
-            "type": "ALIAS",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_paragraph_content"
-            },
-            "named": true,
-            "value": "term"
-          }
-        },
-        {
           "type": "CHOICE",
           "members": [
             {
-              "type": "SYMBOL",
-              "name": "_eof_or_newline"
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "term",
+                  "content": {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_paragraph_content"
+                    },
+                    "named": true,
+                    "value": "term"
+                  }
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_eof_or_newline"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "_close_paragraph"
+                    }
+                  ]
+                }
+              ]
             },
             {
-              "type": "SYMBOL",
-              "name": "_close_paragraph"
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_newline"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "_eof_or_newline"
+                    }
+                  ]
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_eof_or_newline"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -623,8 +675,17 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "SYMBOL",
-          "name": "_block_with_heading"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_block_with_heading"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_eof_or_newline"
+            }
+          ]
         },
         {
           "type": "SYMBOL",
