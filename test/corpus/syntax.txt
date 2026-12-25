@@ -4542,6 +4542,193 @@ List: With span in verbatim
             (content)
             (verbatim_marker_end)))))))
 
+================================================================================
+List: an item begins with a list of the same type
+================================================================================
+- - a
+  - b
+- c
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph)))
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph))))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+================================================================================
+List: three lists begin on one line
+================================================================================
+1. 1. 1. a
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_decimal_period)
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_decimal_period)
+            (list_item_content
+              (list
+                (list_item
+                  (list_marker_decimal_period)
+                  (list_item_content
+                    (paragraph)))))))))))
+
+================================================================================
+List: a nested list goes on at a smaller indentation
+================================================================================
+- - a
+
+ - b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph)))
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph))))))))
+
+================================================================================
+List: a paragraph of the outer item after a list on its line
+================================================================================
+- * a
+
+  b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_star)
+            (list_item_content
+              (paragraph))))
+        (paragraph)))))
+
+================================================================================
+List: a task begins with a list
+================================================================================
+- [ ] - a
+      - b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_task
+        (unchecked))
+      (list_item_content
+        (list
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph)))
+          (list_item
+            (list_marker_dash)
+            (list_item_content
+              (paragraph))))))))
+
+================================================================================
+List: a thematic break of the marker of the list ends it
+================================================================================
+* a
+
+* * *
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_star)
+      (list_item_content
+        (paragraph))))
+  (thematic_break))
+
+================================================================================
+List: a footnote ends before the item that it begins
+================================================================================
+- [^n]: a
+
+  b
+
+--------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (footnote
+          (footnote_marker_begin)
+          (reference_label)
+          (footnote_marker_end)
+          (footnote_content
+            (paragraph)))
+        (paragraph)))))
+
+================================================================================
+Block quote: a list goes on inside the item of another
+================================================================================
+> - - a
+>
+>  - b
+
+--------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (list
+              (list_item
+                (list_marker_dash)
+                (list_item_content
+                  (paragraph)))
+              (list_item
+                (block_quote_marker)
+                (block_quote_marker)
+                (list_marker_dash)
+                (list_item_content
+                  (paragraph))))))))))
+
 ===============================================================================
 Table: single row
 ===============================================================================
