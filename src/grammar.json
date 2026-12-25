@@ -3934,8 +3934,17 @@
           "value": ")"
         },
         {
-          "type": "SYMBOL",
-          "name": "_square_bracket_span_text_close"
+          "type": "STRING",
+          "value": "]"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_square_bracket_span_text_close"
+          },
+          "named": false,
+          "value": "]"
         },
         {
           "type": "STRING",
