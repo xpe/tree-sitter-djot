@@ -3793,8 +3793,15 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
 
   switch (lexer->lookahead) {
   case '[':
+    begin = s->advanced;
     if (parse_open_bracket(s, lexer, valid_symbols)) {
       return true;
+    }
+    // The bracket begins no definition, and what this scan has passed is text. So the
+    // `\` in `[a]\` may not take it in, nor the `^` in `[a]^ b` below a table. The
+    // same goes for a brace, as in `{.a\`.
+    if (s->advanced > begin) {
+      return false;
     }
     break;
   case ']':
@@ -3826,8 +3833,12 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     if (valid_symbols[ATTRIBUTE_OPEN_CHECK]) {
       return parse_attribute_open_check(s, lexer);
     }
+    begin = s->advanced;
     if (parse_open_curly_bracket(s, lexer, valid_symbols)) {
       return true;
+    }
+    if (s->advanced > begin) {
+      return false;
     }
     break;
   case '%':
