@@ -467,7 +467,7 @@ export default grammar({
                 alias($.inline_math, $.math),
                 $.raw_inline,
                 $.symbol,
-                $.inline_comment,
+                $._standalone_inline_comment,
                 // Text and the symbol fallback matches everything not matched elsewhere.
                 $._symbol_fallback,
                 $._text,
@@ -765,10 +765,11 @@ export default grammar({
         choice(alias($._comment_end_marker, "%"), $._comment_close),
       ),
 
+    // The space before a comment isn't part of it, so its node begins at the `{`.
+    _standalone_inline_comment: ($) => seq($._whitespace1, $.inline_comment),
     inline_comment: ($) =>
       seq(
-        $._whitespace1,
-        $._inline_comment_begin,
+        alias($._inline_comment_begin, "{"),
         $._curly_bracket_span_mark_begin,
         $._comment,
         alias($._curly_bracket_span_end, "}"),

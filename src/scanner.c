@@ -2658,6 +2658,11 @@ static bool parse_open_curly_bracket(Scanner *s, TSLexer *lexer,
   if (lexer->lookahead != '{') {
     return false;
   }
+  // The token may not take in a mark that a scan above has skipped without a
+  // match, as in `a #{% b %}`: the `{` belongs to that mark then.
+  if (s->advanced > 0) {
+    return false;
+  }
   // Only consume the `{`, if successful.
   advance(s, lexer);
   lexer->mark_end(lexer);

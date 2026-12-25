@@ -2038,7 +2038,7 @@
                     },
                     {
                       "type": "SYMBOL",
-                      "name": "inline_comment"
+                      "name": "_standalone_inline_comment"
                     },
                     {
                       "type": "SYMBOL",
@@ -3243,7 +3243,7 @@
         }
       ]
     },
-    "inline_comment": {
+    "_standalone_inline_comment": {
       "type": "SEQ",
       "members": [
         {
@@ -3252,7 +3252,21 @@
         },
         {
           "type": "SYMBOL",
-          "name": "_inline_comment_begin"
+          "name": "inline_comment"
+        }
+      ]
+    },
+    "inline_comment": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_inline_comment_begin"
+          },
+          "named": false,
+          "value": "{"
         },
         {
           "type": "SYMBOL",
