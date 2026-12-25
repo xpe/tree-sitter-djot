@@ -269,6 +269,17 @@ typedef enum {
   START_DIV_END,
 } BlockStart;
 
+// Which row of a table is a line that begins with a `|`?
+typedef enum {
+  // The line is no row.
+  ROW_NONE,
+  // A `|` alone. Below another row it is a separator without cells, and it begins
+  // no table.
+  ROW_LONE_PIPE,
+  ROW_SEPARATOR,
+  ROW_PLAIN,
+} TableRow;
+
 // What the scan of a line's first characters finds for the open blocks.
 typedef struct {
   BlockStart start;
@@ -279,8 +290,8 @@ typedef struct {
   uint8_t heading_level;
   // The marker of a list item, and `IGNORED` for every other line.
   TokenType list_marker;
-  // Is the line a row of a table?
-  bool table_row;
+  // The row of a table that the line is, and `ROW_NONE` for every other line.
+  TableRow row;
   // Is the marker's number a single letter? One such as `i` counts as a Roman
   // number, but it also continues an alphabetic list.
   bool one_letter;
@@ -316,16 +327,14 @@ typedef struct {
   // block quotes?
   bool blank_line;
 
-  // Is a row of a table on it, inside the open blocks?
+  // Is a row of a table on it, inside the open blocks? A table above it then goes
+  // on, also with a `|` alone.
   bool row_line;
 
   // How many characters this scan has advanced past, after the line's
   // indentation. It isn't kept between scans.
   uint32_t advanced;
 } Scanner;
-
-// Tracks if the next table row is a separator row.
-static const uint8_t STATE_TABLE_SEPARATOR_NEXT = 1 << 2;
 
 // Set when the previous scanner call emitted `NON_WHITESPACE_CHECK`.
 // Used to differentiate between the single and double versions
@@ -346,6 +355,9 @@ static const uint8_t STATE_CONSUMED_INDENT_AT_SCAN_START = 1 << 4;
 static const uint8_t STATE_BLOCK_ATTRIBUTE_TRAILING = 1 << 7;
 
 static BlockStart begin_line(Scanner *s, TSLexer *lexer);
+static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
+                                       bool after_blank, size_t *marked,
+                                       LineScan *line);
 static bool mark_span_begin(Scanner *s, TSLexer *lexer,
                             const bool *valid_symbols, InlineType inline_type,
                             TokenType token);
@@ -979,18 +991,6 @@ static bool scan_block_quote_marker(Scanner *s, TSLexer *lexer,
   } else {
     return lexer->eof(lexer);
   }
-}
-
-static uint8_t scan_block_quote_markers(Scanner *s, TSLexer *lexer,
-                                        bool *ending_newline) {
-  uint8_t marker_count = 0;
-  while (scan_block_quote_marker(s, lexer, ending_newline)) {
-    ++marker_count;
-    if (*ending_newline) {
-      break;
-    }
-  }
-  return marker_count;
 }
 
 // May a block begin here? A code block takes its lines whole, and inside a
@@ -1825,139 +1825,91 @@ static bool parse_heading_continuation(Scanner *s, TSLexer *lexer,
 // Scan from a `|` to the next `|`, respecting verbatim and escapes.
 // May not contain any newline.
 //
+// Sets `separator` if the cell has only hyphens, with a colon before them, after
+// them, or both. The whitespace around them doesn't count, as in `| --- |`.
+//
 // Sets `row_end` if nothing but whitespace is left on the line, as after the
 // last `|` of a row.
 static bool scan_table_cell(Scanner *s, TSLexer *lexer, bool *separator,
                             bool *row_end) {
   consume_whitespace(s, lexer);
-
   *row_end = lexer->lookahead == '\n' || lexer->eof(lexer);
-  *separator = true;
 
-  bool first_char = true;
+  if (lexer->lookahead == ':') {
+    advance(s, lexer);
+  }
+  bool has_hyphen = consume_chars(s, lexer, '-') > 0;
+  if (has_hyphen && lexer->lookahead == ':') {
+    advance(s, lexer);
+  }
+  consume_whitespace(s, lexer);
+  *separator = has_hyphen && lexer->lookahead == '|';
+
   while (!lexer->eof(lexer)) {
     switch (lexer->lookahead) {
     case '\\':
-      *separator = false;
       advance(s, lexer);
       advance(s, lexer);
       break;
     case '\n':
       return false;
     case '`':
-      *separator = false;
       // We must have ending ticks for this to be a valid table cell.
       if (!scan_verbatim_to_end_no_newline(s, lexer)) {
         return false;
       }
       break;
-
     case '|':
-      // An empty cell is no separator.
-      if (first_char) {
-        *separator = false;
-      }
       return true;
-    case ':':
-      advance(s, lexer);
-
-      consume_whitespace(s, lexer);
-      // A `:` can begin or end a separator cell.
-      if (lexer->lookahead == '|') {
-        return true;
-      } else if (!first_char) {
-        *separator = false;
-      }
-      break;
-    case '-':
-      advance(s, lexer);
-      break;
     default:
-      *separator = false;
       advance(s, lexer);
       break;
     }
-
-    first_char = false;
   }
   return false;
 }
 
-// Scan a line for a row whose cells are all separators. A `|` alone on the line
-// below a row is such a row too, without cells.
-static bool scan_separator_row(Scanner *s, TSLexer *lexer) {
-  consume_whitespace(s, lexer);
-  if (lexer->lookahead != '|') {
-    return false;
-  }
-  advance(s, lexer);
-
-  bool curr_separator;
+// Scan a row of a table, from after its first `|` to the end of its line.
+static TableRow scan_table_row(Scanner *s, TSLexer *lexer) {
+  bool any_cell = false;
+  bool all_separators = true;
+  bool separator;
   bool row_end;
-  while (scan_table_cell(s, lexer, &curr_separator, &row_end)) {
-    if (!curr_separator) {
-      return false;
-    }
+  while (scan_table_cell(s, lexer, &separator, &row_end)) {
+    any_cell = true;
+    all_separators &= separator;
     advance(s, lexer);
   }
 
   // Nothing but whitespace and then a newline, or the end of the file, may
   // follow a table row.
-  return row_end;
+  if (!row_end) {
+    return ROW_NONE;
+  }
+  if (!any_cell) {
+    return ROW_LONE_PIPE;
+  }
+  return all_separators ? ROW_SEPARATOR : ROW_PLAIN;
 }
 
-static bool scan_table_row(Scanner *s, TSLexer *lexer, TokenType *row_type) {
-  if (s->state & STATE_TABLE_SEPARATOR_NEXT) {
-    s->state &= ~STATE_TABLE_SEPARATOR_NEXT;
-    *row_type = TABLE_SEPARATOR_BEGIN;
-    return true;
-  }
+static bool is_separator_row(TableRow row) {
+  return row == ROW_SEPARATOR || row == ROW_LONE_PIPE;
+}
 
-  uint8_t cell_count = 0;
-  bool all_separators = true;
-  bool curr_separator;
-  bool row_end;
-  while (scan_table_cell(s, lexer, &curr_separator, &row_end)) {
-    if (!curr_separator) {
-      all_separators = false;
-    }
-    ++cell_count;
-    if (lexer->lookahead == '|') {
-      advance(s, lexer);
-    }
-  }
-
-  // Nothing but whitespace and then a newline, or the end of the file, may
-  // follow a table row.
-  if (cell_count == 0 || !row_end) {
+// Is the line below a row a separator of the same table? The lexer is at the end of
+// the row. The table goes on only if every open block takes that line.
+static bool scan_separator_below(Scanner *s, TSLexer *lexer) {
+  if (lexer->eof(lexer)) {
     return false;
   }
-  if (lexer->eof(lexer)) {
-    // The last row of a file that doesn't end with a newline. No row follows
-    // it, so it can't be a header.
-    *row_type = all_separators ? TABLE_SEPARATOR_BEGIN : TABLE_ROW_BEGIN;
-    return true;
-  }
-
-  // Consume newline.
   advance(s, lexer);
-  if (all_separators) {
-    *row_type = TABLE_SEPARATOR_BEGIN;
-  } else {
-    // We need to check the next row and if that is full of separators then
-    // this is a header, otherwise it's a regular row.
-    // We also need to check for any block quote markers on that row.
-    bool newline = false;
-    scan_block_quote_markers(s, lexer, &newline);
 
-    if (!newline && scan_separator_row(s, lexer)) {
-      s->state |= STATE_TABLE_SEPARATOR_NEXT;
-      *row_type = TABLE_HEADER_BEGIN;
-    } else {
-      *row_type = TABLE_ROW_BEGIN;
-    }
-  }
-  return true;
+  size_t open = s->open_blocks.size;
+  size_t marked;
+  LineScan line;
+  return count_blocks_taking_line(s, lexer, open, false, &marked, &line) ==
+             open &&
+         is_separator_row(line.row);
 }
 
 static bool check_inline_whitespace(TSLexer *lexer) {
@@ -1986,13 +1938,21 @@ static bool parse_table_begin(Scanner *s, TSLexer *lexer,
   advance(s, lexer);
   lexer->mark_end(lexer);
 
-  TokenType row_type;
-  if (!scan_table_row(s, lexer, &row_type)) {
+  TableRow row = scan_table_row(s, lexer);
+  // A `|` alone is a row only where a table goes on.
+  if (row == ROW_NONE ||
+      (row == ROW_LONE_PIPE && !valid_symbols[TABLE_CONTINUES])) {
     return false;
   }
 
+  if (is_separator_row(row)) {
+    lexer->result_symbol = TABLE_SEPARATOR_BEGIN;
+  } else if (scan_separator_below(s, lexer)) {
+    lexer->result_symbol = TABLE_HEADER_BEGIN;
+  } else {
+    lexer->result_symbol = TABLE_ROW_BEGIN;
+  }
   push_block(s, TABLE_ROW, 0);
-  lexer->result_symbol = row_type;
   return true;
 }
 
@@ -2252,7 +2212,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
   line->closing_colons = 0;
   line->heading_level = 0;
   line->list_marker = IGNORED;
-  line->table_row = false;
+  line->row = ROW_NONE;
   line->one_letter = false;
   if (lexer->lookahead == '\n' || lexer->eof(lexer)) {
     return START_BLANK;
@@ -2324,19 +2284,11 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
     }
     break;
   }
-  case '|': {
+  case '|':
     advance(s, lexer);
-    bool separator;
-    bool row_end;
-    uint8_t cells = 0;
-    while (scan_table_cell(s, lexer, &separator, &row_end)) {
-      advance(s, lexer);
-      ++cells;
-    }
-    found = cells > 0 && row_end;
-    line->table_row = found;
+    line->row = scan_table_row(s, lexer);
+    found = line->row == ROW_SEPARATOR || line->row == ROW_PLAIN;
     break;
-  }
   case '[':
     advance(s, lexer);
     found = lexer->lookahead == '^' ? scan_footnote_begin(s, lexer)
@@ -2420,13 +2372,14 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
       quotes = i + 1;
     }
   }
-  if (any_container) {
+  // A row of a table asks for the next one, also where no container is open.
+  if (any_container || lexer->lookahead == '|') {
     line->start = scan_block_start(s, lexer, indent, line);
   } else {
     line->start = lexer->lookahead == '\n' || lexer->eof(lexer)
                       ? START_BLANK
                       : START_PARAGRAPH;
-    line->table_row = false;
+    line->row = ROW_NONE;
   }
   bool in_code = count == s->open_blocks.size && is_code_block(peek_block(s));
 
@@ -2504,7 +2457,7 @@ static BlockStart begin_line(Scanner *s, TSLexer *lexer) {
       count_blocks_taking_line(s, lexer, open, after_blank, &marked, &line);
   BlockStart start = line.start;
   s->blank_line = start == START_BLANK;
-  s->row_line = line.table_row && kept == open;
+  s->row_line = line.row != ROW_NONE && kept == open;
 
   // An item can't end between the markers of a line and its end, as after the `>`
   // here:
@@ -3601,7 +3554,9 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
-  if (lexer->lookahead != '>' &&
+  // The next row goes on with the table, and doesn't end the block.
+  bool table_goes_on = valid_symbols[TABLE_CONTINUES] && s->row_line;
+  if (lexer->lookahead != '>' && !table_goes_on &&
       parse_block_quote_lazy_continuation(s, lexer, valid_symbols)) {
     return true;
   }
@@ -3636,15 +3591,14 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     }
   }
 
-  // The next row goes on with the table, and doesn't end the block.
-  if (valid_symbols[INDENTED_CONTENT_SPACER] &&
-      !(valid_symbols[TABLE_ROW_BEGIN] && s->row_line) &&
+  if (valid_symbols[INDENTED_CONTENT_SPACER] && !table_goes_on &&
       parse_indented_content_spacer(s, lexer, is_newline)) {
     return true;
   }
 
   // The markers of the open block quotes come first.
-  if (!(lexer->lookahead == '>' &&
+  if (!table_goes_on &&
+      !(lexer->lookahead == '>' &&
         s->block_quote_level < open_block_quotes(s)) &&
       parse_item_continuation(lexer, valid_symbols)) {
     if (!is_newline) {
