@@ -971,8 +971,12 @@ static bool parse_block_quote_lazy_continuation(Scanner *s, TSLexer *lexer,
       return false;
     }
     s->state &= ~STATE_BLOCK_ATTRIBUTE_TRAILING;
-  } else if (s->block_quote_level > 0 || peek_block(s)->type != BLOCK_QUOTE) {
-    return false;
+  } else {
+    // After an error, the parser may be in a block quote that the scanner has closed.
+    Block *top = peek_block(s);
+    if (s->block_quote_level > 0 || !top || top->type != BLOCK_QUOTE) {
+      return false;
+    }
   }
   lexer->result_symbol = BLOCK_QUOTE_LAZY_CONTINUATION;
   return true;
