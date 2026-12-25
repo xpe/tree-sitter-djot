@@ -165,6 +165,28 @@ mod tests {
         }
     }
 
+    /// A paragraph may have many markers that nothing closes, such as that of
+    /// `~100`. The scanner looks for a closing marker of each kind once, and keeps
+    /// what it finds until the paragraph ends. If it read to the end of the
+    /// paragraph at each marker, the parse of each of these texts would take
+    /// several seconds.
+    #[test]
+    fn test_parse_of_many_unclosed_markers_ends_in_time() {
+        for (start, unit, end) in [
+            ("", "about ~100 files and ", ""),
+            ("", "about ~100 files and ", "<https://a.b/c>"),
+            ("{+", "about ~100 files and ", "+}"),
+            ("", "*a ", ""),
+            ("", "{*a ", ""),
+        ] {
+            let text = format!("{start}{}{end}\n", unit.repeat((64 << 10) / unit.len()));
+            assert!(
+                parse_ends(&text),
+                "the parse of {start:?}, many of {unit:?}, and {end:?} takes over a second"
+            );
+        }
+    }
+
     /// Random texts of markup, which reach parser states that texts written by
     /// hand don't. Each run parses the same texts.
     #[test]

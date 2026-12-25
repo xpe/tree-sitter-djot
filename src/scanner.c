@@ -245,6 +245,11 @@ typedef enum {
   OPENS_UNKNOWN,
 } Opening;
 
+// How many characters does a scan ahead pass before it's worth the time to keep what
+// it finds out? Markers whose scans are shorter take a time that grows with their
+// number alone.
+#define LONG_SCAN 256
+
 // How many opening markers can a scan ahead keep track of?
 #define MAX_OPEN_MARKERS 512
 
@@ -334,6 +339,14 @@ typedef struct {
   bool one_letter;
 } LineScan;
 
+// What a scan ahead has passed.
+typedef struct {
+  // The last character.
+  int32_t before;
+  // The kinds of closing markers that it has come across, see `closer_bit`.
+  uint8_t closers;
+} Passed;
+
 // The lexer of a scan ahead. It reads the parser's lexer, and can go back to
 // the start of a line, or to the end of a verbatim.
 //
@@ -354,6 +367,12 @@ typedef struct {
   uint32_t next;
   // Does it keep the characters that `source` passes?
   bool keeps_line;
+  // Has the scan come to the end of the paragraph? What the lexer reads there
+  // belongs to another block.
+  bool at_end;
+  // What it has passed, and what it had passed at the place to go back to.
+  Passed passed;
+  Passed kept;
 } LookAhead;
 
 typedef struct {
@@ -389,6 +408,14 @@ typedef struct {
   // Does the table above it go on? It does with a row, also with a `|` alone, with
   // its caption, and with a blank line above its caption.
   bool table_goes_on;
+
+  // The kinds of closing markers that come nowhere in the rest of the paragraph,
+  // see `closer_bit`.
+  uint8_t closers_gone;
+
+  // The kinds that a scan has found ahead in the paragraph. They may be behind by
+  // now.
+  uint8_t closers_ahead;
 
   // How many characters this scan has advanced past, after the line's
   // indentation. It isn't kept between scans.
@@ -574,8 +601,58 @@ static void show_lookahead(LookAhead *ahead) {
                                : ahead->source->lookahead;
 }
 
+// The characters that end an element, alone or before a `}`, have a bit each.
+static uint8_t closer_bit(int32_t c) {
+  switch (c) {
+  case '*':
+    return 1 << 0;
+  case '_':
+    return 1 << 1;
+  case '^':
+    return 1 << 2;
+  case '~':
+    return 1 << 3;
+  case '=':
+    return 1 << 4;
+  case '+':
+    return 1 << 5;
+  case '-':
+    return 1 << 6;
+  case ']':
+    return 1 << 7;
+  default:
+    return 0;
+  }
+}
+
+// Note a character that the scan has passed if it may end an element, however the
+// parser reads the text around it: also inside a verbatim or an address.
+//
+// Without a `}` after it, a `*`, a `_`, a `^`, or a `~` ends nothing after a space or
+// after a `{`, and the other marks never do.
+static void note_closer(Passed *passed, int32_t c, int32_t next) {
+  // A scan skips a carriage return.
+  if (c == '\r') {
+    return;
+  }
+  uint8_t closer = closer_bit(c);
+  if (closer) {
+    bool may_be_braced = next == '}' || next == '\r';
+    bool only_opens = passed->before == ' ' || passed->before == '\t' ||
+                      passed->before == '\n' || passed->before == '{';
+    bool needs_brace =
+        c == '=' || c == '+' || c == '-' || (c != ']' && only_opens);
+    if (may_be_braced || !needs_brace) {
+      passed->closers |= closer;
+    }
+  }
+  // A space or a `{` after a backslash is text.
+  passed->before = passed->before == '\\' ? 0 : c;
+}
+
 static void advance_ahead(TSLexer *lexer, bool skip) {
   LookAhead *ahead = (LookAhead *)lexer;
+  int32_t passed = lexer->lookahead;
   if (ahead->next < ahead->line.size) {
     ++ahead->next;
   } else {
@@ -586,11 +663,13 @@ static void advance_ahead(TSLexer *lexer, bool skip) {
     ahead->source->advance(ahead->source, skip);
   }
   show_lookahead(ahead);
+  note_closer(&ahead->passed, passed, lexer->lookahead);
 }
 
 static bool is_eof_ahead(const TSLexer *lexer) {
   const LookAhead *ahead = (const LookAhead *)lexer;
-  return ahead->next == ahead->line.size && ahead->source->eof(ahead->source);
+  return ahead->at_end || (ahead->next == ahead->line.size &&
+                           ahead->source->eof(ahead->source));
 }
 
 // Begin a scan ahead where the lexer is. The lexer moves with it, so the end of
@@ -600,6 +679,8 @@ static TSLexer *look_ahead(Scanner *s, TSLexer *lexer) {
   ahead->source = lexer;
   ahead->next = 0;
   ahead->keeps_line = false;
+  ahead->at_end = false;
+  ahead->passed = (Passed){0};
   array_clear(&ahead->line);
   show_lookahead(ahead);
   return &ahead->lexer;
@@ -613,12 +694,14 @@ static uint32_t keep_line(LookAhead *ahead) {
     array_clear(&ahead->line);
   }
   ahead->keeps_line = true;
+  ahead->kept = ahead->passed;
   return ahead->next;
 }
 
 // Take a scan ahead back to a place that `keep_line` returned.
 static void go_back(LookAhead *ahead, uint32_t place) {
   ahead->keeps_line = false;
+  ahead->passed = ahead->kept;
   ahead->next = place;
   show_lookahead(ahead);
 }
@@ -718,10 +801,10 @@ static void push_inline(Scanner *s, InlineType type, uint8_t data) {
 }
 
 // True when opening one more inline span would make the serialized state
-// exceed the buffer (7 scalars + block count + 3 bytes per block + 2 per
+// exceed the buffer (9 scalars + block count + 3 bytes per block + 2 per
 // inline). Such depth can't be a valid document, so callers fall back to text.
 static bool inline_stack_full(const Scanner *s) {
-  size_t needed = 8 + 3 * s->open_blocks.size + 2 * (s->open_inline.size + 1);
+  size_t needed = 10 + 3 * s->open_blocks.size + 2 * (s->open_inline.size + 1);
   return needed > TREE_SITTER_SERIALIZATION_BUFFER_SIZE;
 }
 
@@ -780,6 +863,12 @@ static bool in_element(const Scanner *s) {
     }
   }
   return false;
+}
+
+// Forget what the scans ahead have found out about a paragraph, at its end.
+static void forget_closers(Scanner *s) {
+  s->closers_gone = 0;
+  s->closers_ahead = 0;
 }
 
 static bool disallow_newline(Block *top) {
@@ -2074,6 +2163,7 @@ static bool parse_table_end_newline(Scanner *s, TSLexer *lexer) {
   }
 
   remove_block(s);
+  forget_closers(s);
   bool ends_line = lexer->lookahead == '\n';
   if (ends_line) {
     advance(s, lexer);
@@ -2727,6 +2817,7 @@ static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
   if (has_open_element(s)) {
     return false;
   }
+  forget_closers(s);
 
   // We need to handle NEWLINE in the external scanner for our
   // changes to the Scanner state to be saved, see `begin_line`.
@@ -3013,6 +3104,7 @@ static bool scan_next_line(Scanner *s, TSLexer *lexer) {
   uint32_t line_start = keep_line(&s->ahead);
   bool goes_on = paragraph_goes_on(s, lexer);
   go_back(&s->ahead, line_start);
+  s->ahead.at_end = !goes_on;
   return goes_on;
 }
 
@@ -3313,6 +3405,43 @@ static Opening scan_opening(Scanner *s, TSLexer *lexer, InlineType type,
   return text;
 }
 
+// What does the marker begin that the scanner has just passed? Asks `scan_opening`
+// only if something in the rest of the paragraph may end the element.
+//
+// Without that, a paragraph with many markers that nothing closes, such as `~100`,
+// would take a scan to its end for each of them.
+static Opening check_opening(Scanner *s, TSLexer *lexer, InlineType type,
+                             bool is_image) {
+  const uint8_t closer = closer_bit(inline_marker(type));
+  if (s->closers_gone & closer) {
+    return OPENS_NOTHING;
+  }
+  const uint32_t begin = s->advanced;
+  const Opening opening = scan_opening(s, lexer, type, is_image);
+  if (opening == OPENS_ELEMENT || s->advanced - begin < LONG_SCAN) {
+    return opening;
+  }
+  // Look on for a marker that may end the element, unless an earlier scan has found
+  // one.
+  LookAhead *ahead = &s->ahead;
+  lexer = &ahead->lexer;
+  while (!((ahead->passed.closers | s->closers_ahead) & closer) &&
+         !lexer->eof(lexer)) {
+    if (lexer->lookahead == '\n') {
+      scan_next_line(s, lexer);
+    } else {
+      advance(s, lexer);
+    }
+  }
+  if (lexer->eof(lexer)) {
+    s->closers_gone = ~ahead->passed.closers;
+    s->closers_ahead = ahead->passed.closers;
+  } else {
+    s->closers_ahead |= closer;
+  }
+  return s->closers_gone & closer ? OPENS_NOTHING : opening;
+}
+
 // Zero-width gate at the `[` of a bracketed text or an image, which decides what
 // the bracket begins and leaves the parser one way to go on. In
 // `[x](a_b_c_d_e)` that is the link, and the `_`s don't begin an emphasis that
@@ -3324,8 +3453,8 @@ static bool parse_bracket_open_check(Scanner *s, TSLexer *lexer,
   if (!valid_symbols[check]) {
     return false;
   }
-  switch (scan_opening(s, lexer, SQUARE_BRACKET_SPAN,
-                       check == IMAGE_OPEN_CHECK)) {
+  switch (check_opening(s, lexer, SQUARE_BRACKET_SPAN,
+                        check == IMAGE_OPEN_CHECK)) {
   case OPENS_ELEMENT:
     lexer->result_symbol = check;
     return true;
@@ -3467,7 +3596,7 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
   bool has_check = inline_span_type(inline_type) != SpanSingle;
   if (has_check && valid_symbols[SPAN_OPEN_CHECK] &&
       valid_symbols[IN_FALLBACK]) {
-    switch (scan_opening(s, lexer, to_push, false)) {
+    switch (check_opening(s, lexer, to_push, false)) {
     case OPENS_ELEMENT:
       // The mark comes next, and asks for the state of the check above.
       lexer->result_symbol = SPAN_OPEN_CHECK;
@@ -3663,6 +3792,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
 #endif
 
   if (valid_symbols[ERROR]) {
+    // The parser may skip the end of the paragraph, and go on in the next one.
+    forget_closers(s);
     lexer->result_symbol = ERROR;
     return true;
   }
@@ -3986,6 +4117,7 @@ static void reset(Scanner *s) {
   s->line_start = LINE_UNKNOWN;
   s->blank_line = false;
   s->table_goes_on = false;
+  forget_closers(s);
   s->advanced = 0;
 }
 
@@ -4020,6 +4152,8 @@ unsigned tree_sitter_djot_external_scanner_serialize(void *payload,
   buffer[size++] = (char)s->line_start;
   buffer[size++] = (char)s->blank_line;
   buffer[size++] = (char)s->table_goes_on;
+  buffer[size++] = (char)s->closers_gone;
+  buffer[size++] = (char)s->closers_ahead;
 
   buffer[size++] = (char)s->open_blocks.size;
   for (size_t i = 0; i < s->open_blocks.size; ++i) {
@@ -4052,6 +4186,8 @@ void tree_sitter_djot_external_scanner_deserialize(void *payload,
     s->line_start = (uint8_t)buffer[size++];
     s->blank_line = (bool)buffer[size++];
     s->table_goes_on = (bool)buffer[size++];
+    s->closers_gone = (uint8_t)buffer[size++];
+    s->closers_ahead = (uint8_t)buffer[size++];
 
     uint8_t open_blocks = (uint8_t)buffer[size++];
     while (open_blocks-- > 0) {
