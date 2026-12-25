@@ -66,6 +66,7 @@ typedef enum {
   TABLE_ROW_BEGIN,
   TABLE_ROW_END_NEWLINE,
   TABLE_CONTINUES,
+  TABLE_BLANK_LINE,
   TABLE_CELL_END,
   TABLE_CAPTION_BEGIN,
   TABLE_CAPTION_END,
@@ -323,6 +324,8 @@ typedef struct {
   TokenType list_marker;
   // The row of a table that the line is, and `ROW_NONE` for every other line.
   TableRow row;
+  // Is the line a caption, if a table is above it? By itself it is a paragraph.
+  bool is_caption;
   // Does the line still begin with a space when the containers have taken off their
   // whitespace? A tab is none.
   bool begins_with_space;
@@ -383,9 +386,9 @@ typedef struct {
   // block quotes?
   bool blank_line;
 
-  // Is a row of a table on it, inside the open blocks? A table above it then goes
-  // on, also with a `|` alone.
-  bool row_line;
+  // Does the table above it go on? It does with a row, also with a `|` alone, with
+  // its caption, and with a blank line above its caption.
+  bool table_goes_on;
 
   // How many characters this scan has advanced past, after the line's
   // indentation. It isn't kept between scans.
@@ -413,7 +416,7 @@ static const uint8_t STATE_CONSUMED_INDENT_AT_SCAN_START = 1 << 4;
 // `>` continuation. Cleared at the next line start.
 static const uint8_t STATE_BLOCK_ATTRIBUTE_TRAILING = 1 << 7;
 
-static BlockStart begin_line(Scanner *s, TSLexer *lexer);
+static BlockStart begin_line(Scanner *s, TSLexer *lexer, bool after_row);
 static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
                                        bool after_blank, size_t *marked,
                                        LineScan *line);
@@ -910,7 +913,7 @@ static bool parse_indented_content_spacer(Scanner *s, TSLexer *lexer,
   if (is_newline) {
     advance(s, lexer);
     lexer->mark_end(lexer);
-    begin_line(s, lexer);
+    begin_line(s, lexer, false);
   }
   lexer->result_symbol = INDENTED_CONTENT_SPACER;
   return true;
@@ -1201,7 +1204,7 @@ static bool parse_block_quote(Scanner *s, TSLexer *lexer,
   if (!goes_on) {
     push_block(s, BLOCK_QUOTE, level);
     lexer->result_symbol = BLOCK_QUOTE_BEGIN;
-  } else if (valid_symbols[TABLE_CONTINUES] && s->row_line) {
+  } else if (valid_symbols[TABLE_CONTINUES] && s->table_goes_on) {
     lexer->result_symbol = TABLE_CONTINUES;
   } else if (valid_symbols[BLOCK_QUOTE_CONTINUATION]) {
     lexer->result_symbol = BLOCK_QUOTE_CONTINUATION;
@@ -1209,7 +1212,7 @@ static bool parse_block_quote(Scanner *s, TSLexer *lexer,
     return false;
   }
   if (ending_newline) {
-    begin_line(s, lexer);
+    begin_line(s, lexer, false);
   } else {
     s->block_quote_level = level;
   }
@@ -2077,9 +2080,21 @@ static bool parse_table_end_newline(Scanner *s, TSLexer *lexer) {
   }
   lexer->mark_end(lexer);
   if (ends_line) {
-    begin_line(s, lexer);
+    begin_line(s, lexer, true);
   }
   lexer->result_symbol = TABLE_ROW_END_NEWLINE;
+  return true;
+}
+
+// Parse a blank line above the caption of a table.
+static bool parse_table_blank_line(Scanner *s, TSLexer *lexer) {
+  if (!s->table_goes_on) {
+    return false;
+  }
+  advance(s, lexer);
+  lexer->mark_end(lexer);
+  begin_line(s, lexer, false);
+  lexer->result_symbol = TABLE_BLANK_LINE;
   return true;
 }
 
@@ -2105,22 +2120,17 @@ static bool parse_table_cell_end(Scanner *s, TSLexer *lexer) {
   return true;
 }
 
+// Parse the marker of a caption. The token that ends the last row has found out if
+// the line is one, see `begin_line`.
 static bool parse_table_caption_begin(Scanner *s, TSLexer *lexer) {
-  if (lexer->lookahead != '^') {
+  if (lexer->lookahead != '^' || !s->table_goes_on) {
     return false;
   }
 
   advance(s, lexer);
-  if (lexer->lookahead != ' ') {
-    return false;
-  }
-  advance(s, lexer);
+  advance(s, lexer); // The space after the `^`
   lexer->mark_end(lexer);
-  // A `^` with nothing after it on its line begins a paragraph.
-  if (scan_rest_is_blank(s, lexer)) {
-    return false;
-  }
-  push_block(s, TABLE_CAPTION, add_columns(s->indent, 2));
+  push_block(s, TABLE_CAPTION, 0);
   lexer->result_symbol = TABLE_CAPTION_BEGIN;
   return true;
 }
@@ -2338,6 +2348,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
   line->heading_level = 0;
   line->list_marker = IGNORED;
   line->row = ROW_NONE;
+  line->is_caption = false;
   line->one_letter = false;
   if (lexer->lookahead == '\n' || lexer->eof(lexer)) {
     return START_BLANK;
@@ -2415,6 +2426,12 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
     line->row = scan_table_row(s, lexer);
     found = line->row != ROW_NONE && line->row != ROW_LONE_PIPE;
     break;
+  case '^':
+    // A `^` with nothing after it on its line is no caption.
+    advance(s, lexer);
+    line->is_caption =
+        lexer->lookahead == ' ' && !scan_rest_is_blank(s, lexer);
+    return START_PARAGRAPH;
   case '[':
     advance(s, lexer);
     found = lexer->lookahead == '^' ? scan_footnote_begin(s, lexer)
@@ -2490,7 +2507,8 @@ static uint8_t consume_line_indent(Scanner *s, TSLexer *lexer, size_t from,
 // type.
 //
 // The address of a link reference definition takes every line that begins with a
-// space and isn't blank, also one that would begin another block.
+// space and isn't blank, also one that would begin another block. The caption of a
+// table takes every line that isn't blank.
 //
 // `marked` gets the number of blocks up to the innermost quote whose marker the line
 // has, and `line` says what comes after the markers.
@@ -2509,14 +2527,16 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
       quotes = i + 1;
     }
   }
-  // A row of a table asks for the next one, also where no container is open.
-  if (any_container || lexer->lookahead == '|') {
+  // A row of a table asks for the next one and for a caption, also where no
+  // container is open.
+  if (any_container || lexer->lookahead == '|' || lexer->lookahead == '^') {
     line->start = scan_block_start(s, lexer, indent, line);
   } else {
     line->start = lexer->lookahead == '\n' || lexer->eof(lexer)
                       ? START_BLANK
                       : START_PARAGRAPH;
     line->row = ROW_NONE;
+    line->is_caption = false;
   }
   bool in_code = count == s->open_blocks.size && is_code_block(peek_block(s));
 
@@ -2546,7 +2566,7 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
       }
       break;
     case TABLE_CAPTION:
-      if (line->start == START_BLANK || indent < b->data) {
+      if (line->start == START_BLANK) {
         return i;
       }
       break;
@@ -2598,10 +2618,14 @@ static bool has_open_item(Scanner *s, size_t from, size_t to) {
 // count the open blocks that end before it in `blocks_to_close`. The scans at the
 // start of the line then close them, see `close_innermost_block`.
 //
+// Record too if a table goes on at the line. Only the token that ends a row asks for
+// this, with `after_row`. It looks past the blank lines below the table for its
+// caption, and the tokens of those lines then keep what it found.
+//
 // This looks ahead, so `mark_end` has to mark the end of the token before it.
 //
 // Returns which block the line begins inside the blocks that take it.
-static BlockStart begin_line(Scanner *s, TSLexer *lexer) {
+static BlockStart begin_line(Scanner *s, TSLexer *lexer, bool after_row) {
   set_line_start(s, line_start_next(lexer));
   s->block_quote_level = 0;
 
@@ -2613,7 +2637,8 @@ static BlockStart begin_line(Scanner *s, TSLexer *lexer) {
       count_blocks_taking_line(s, lexer, open, after_blank, &marked, &line);
   BlockStart start = line.start;
   s->blank_line = start == START_BLANK;
-  s->row_line = line.row != ROW_NONE && kept == open;
+  s->table_goes_on = after_row ? line.row != ROW_NONE && kept == open
+                               : s->table_goes_on && after_blank;
 
   // An item can't end between the markers of a line and its end, as after the `>`
   // here:
@@ -2642,6 +2667,14 @@ static BlockStart begin_line(Scanner *s, TSLexer *lexer) {
     }
   }
   s->blocks_to_close = open - kept;
+
+  if (after_row) {
+    while (line.start == START_BLANK && kept == open && !lexer->eof(lexer)) {
+      advance(s, lexer);
+      kept = count_blocks_taking_line(s, lexer, open, true, &marked, &line);
+    }
+    s->table_goes_on |= line.is_caption && kept == open;
+  }
   return start;
 }
 
@@ -2668,7 +2701,7 @@ static bool parse_newline(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
     advance(s, lexer);
   }
   lexer->mark_end(lexer);
-  BlockStart start = begin_line(s, lexer);
+  BlockStart start = begin_line(s, lexer, false);
 
   // In Djot no other block interrupts a paragraph. A line ends it only if the line
   // is blank, or if a block around the paragraph ends at the line. Where a plain
@@ -2719,7 +2752,7 @@ static bool parse_block_attribute_end(Scanner *s, TSLexer *lexer) {
   if (lexer->lookahead == '\n') {
     advance(s, lexer);
     lexer->mark_end(lexer);
-    begin_line(s, lexer);
+    begin_line(s, lexer, false);
   } else if (lexer->eof(lexer)) {
     lexer->mark_end(lexer);
   } else {
@@ -3661,6 +3694,9 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
   // it's not possible to simply reorder these however we want.
 
   if (is_newline) {
+    if (valid_symbols[TABLE_BLANK_LINE] && parse_table_blank_line(s, lexer)) {
+      return true;
+    }
     if (parse_newline(s, lexer, valid_symbols, is_blankline)) {
       return true;
     }
@@ -3695,8 +3731,8 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     return true;
   }
 
-  // The next row goes on with the table, and doesn't end the block.
-  bool table_goes_on = valid_symbols[TABLE_CONTINUES] && s->row_line;
+  // The next row or the caption goes on with the table, and doesn't end the block.
+  bool table_goes_on = valid_symbols[TABLE_CONTINUES] && s->table_goes_on;
   if (lexer->lookahead != '>' && !table_goes_on &&
       parse_block_quote_lazy_continuation(s, lexer, valid_symbols)) {
     return true;
@@ -3949,7 +3985,7 @@ static void reset(Scanner *s) {
   s->state = 0;
   s->line_start = LINE_UNKNOWN;
   s->blank_line = false;
-  s->row_line = false;
+  s->table_goes_on = false;
   s->advanced = 0;
 }
 
@@ -3983,7 +4019,7 @@ unsigned tree_sitter_djot_external_scanner_serialize(void *payload,
   buffer[size++] = (char)s->state;
   buffer[size++] = (char)s->line_start;
   buffer[size++] = (char)s->blank_line;
-  buffer[size++] = (char)s->row_line;
+  buffer[size++] = (char)s->table_goes_on;
 
   buffer[size++] = (char)s->open_blocks.size;
   for (size_t i = 0; i < s->open_blocks.size; ++i) {
@@ -4015,7 +4051,7 @@ void tree_sitter_djot_external_scanner_deserialize(void *payload,
     s->state = (uint8_t)buffer[size++];
     s->line_start = (uint8_t)buffer[size++];
     s->blank_line = (bool)buffer[size++];
-    s->row_line = (bool)buffer[size++];
+    s->table_goes_on = (bool)buffer[size++];
 
     uint8_t open_blocks = (uint8_t)buffer[size++];
     while (open_blocks-- > 0) {
@@ -4142,6 +4178,8 @@ static char *token_type_s(TokenType t) {
     return "TABLE_ROW_END_NEWLINE";
   case TABLE_CONTINUES:
     return "TABLE_CONTINUES";
+  case TABLE_BLANK_LINE:
+    return "TABLE_BLANK_LINE";
   case TABLE_CELL_END:
     return "TABLE_CELL_END";
   case TABLE_CAPTION_BEGIN:

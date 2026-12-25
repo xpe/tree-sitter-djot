@@ -7841,11 +7841,11 @@ Next paragraph
   (paragraph))
 
 ===============================================================================
-Table: caption early end
+Table: a caption goes on at a line without indentation
 ===============================================================================
 | x | y |
 ^ caption _here_
-Next paragraph
+goes _on_
 
 -------------------------------------------------------------------------------
 
@@ -7860,8 +7860,11 @@ Next paragraph
         (emphasis
           (emphasis_begin)
           (content)
-          (emphasis_end)))))
-  (paragraph))
+          (emphasis_end))
+        (emphasis
+          (emphasis_begin)
+          (content)
+          (emphasis_end))))))
 
 ===============================================================================
 Table: a caret after a bracket or a brace begins no caption
@@ -7904,6 +7907,402 @@ Next paragraph
       (marker)
       (content)))
   (paragraph))
+
+===============================================================================
+Table: several blank lines before a caption
+===============================================================================
+| x |
+
+
+^ a
+
+| y |
+  
+
+ 
+  ^ b
+
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell))
+    (table_caption
+      (marker)
+      (content)))
+  (table
+    (table_row
+      (table_cell))
+    (table_caption
+      (marker)
+      (content))))
+
+===============================================================================
+Table: a caption in a list item, a footnote, and a block quote
+===============================================================================
+- | x |
+  ^ a
+
+[^n]: | y |
+  ^ b
+
+> | z |
+> ^ c
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))
+          (table_caption
+            (marker)
+            (content))))))
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (table
+        (table_row
+          (table_cell))
+        (table_caption
+          (marker)
+          (content)))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (table
+        (table_row
+          (table_cell))
+        (block_quote_marker)
+        (table_caption
+          (marker)
+          (content))))))
+
+===============================================================================
+Table: a blank line before a caption inside other blocks
+===============================================================================
+- | x |
+
+  ^ a
+
+[^n]: | y |
+
+  ^ b
+
+> | z |
+>
+> ^ c
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))
+          (table_caption
+            (marker)
+            (content))))))
+  (footnote
+    (footnote_marker_begin)
+    (reference_label)
+    (footnote_marker_end)
+    (footnote_content
+      (table
+        (table_row
+          (table_cell))
+        (table_caption
+          (marker)
+          (content)))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (table
+        (table_row
+          (table_cell))
+        (block_quote_marker)
+        (block_quote_marker)
+        (table_caption
+          (marker)
+          (content))))))
+
+===============================================================================
+Table: a caption in a definition
+===============================================================================
+: | x |
+
+  ^ a
+
+  b
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_definition)
+      (definition
+        (table
+          (table_row
+            (table_cell))
+          (table_caption
+            (marker)
+            (content)))
+        (paragraph)))))
+
+===============================================================================
+Table: a caption in nested blocks
+===============================================================================
+> > | x |
+> >
+> >
+> > ^ a
+
+> - | y |
+>
+>   ^ b
+
+- > | z |
+  >
+  > ^ c
+
+-------------------------------------------------------------------------------
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (content
+      (block_quote
+        (block_quote_marker)
+        (content
+          (table
+            (table_row
+              (table_cell))
+            (block_quote_marker)
+            (block_quote_marker)
+            (block_quote_marker)
+            (block_quote_marker)
+            (block_quote_marker)
+            (block_quote_marker)
+            (table_caption
+              (marker)
+              (content)))))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (list
+        (list_item
+          (list_marker_dash)
+          (list_item_content
+            (table
+              (table_row
+                (table_cell))
+              (block_quote_marker)
+              (block_quote_marker)
+              (table_caption
+                (marker)
+                (content))))))))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (block_quote
+          (block_quote_marker)
+          (content
+            (table
+              (table_row
+                (table_cell))
+              (block_quote_marker)
+              (block_quote_marker)
+              (table_caption
+                (marker)
+                (content)))))))))
+
+===============================================================================
+Table: a caption goes on over the lines of its block
+===============================================================================
+- | x |
+  ^ a
+  _b_
+c
+
+> | y |
+> ^ d
+> _e_
+f
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))
+          (table_caption
+            (marker)
+            (content
+              (emphasis
+                (emphasis_begin)
+                (content)
+                (emphasis_end))))))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (table
+        (table_row
+          (table_cell))
+        (block_quote_marker)
+        (table_caption
+          (marker)
+          (content
+            (block_quote_marker)
+            (emphasis
+              (emphasis_begin)
+              (content)
+              (emphasis_end))))))))
+
+===============================================================================
+Table: a caption takes a line that would begin another block
+===============================================================================
+| x |
+^ a
+# b
+- c
+| y |
+
+d
+
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell))
+    (table_caption
+      (marker)
+      (content)))
+  (paragraph))
+
+===============================================================================
+Table: a caption ends with its list item and its block quote
+===============================================================================
+- | x |
+  ^ a
+- b
+
+> | y |
+> ^ c
+# d
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))
+          (table_caption
+            (marker)
+            (content)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph))))
+  (block_quote
+    (block_quote_marker)
+    (content
+      (table
+        (table_row
+          (table_cell))
+        (block_quote_marker)
+        (table_caption
+          (marker)
+          (content)))))
+  (section
+    (heading
+      (marker)
+      (content))))
+
+===============================================================================
+Table: a caret at the start of a line below a block
+===============================================================================
+- | x |
+^ a
+
+- | y |
+
+^ b
+
+> | z |
+>
+^ c
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))
+          (table_caption
+            (marker)
+            (content)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))))))
+  (paragraph)
+  (block_quote
+    (block_quote_marker)
+    (content
+      (table
+        (table_row
+          (table_cell))
+        (block_quote_marker)
+        (table_caption
+          (marker)
+          (content))))))
+
+===============================================================================
+Table: a caption in a list item ends the file without a newline
+===============================================================================
+- | x |
+
+  ^ a
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (table
+          (table_row
+            (table_cell))
+          (table_caption
+            (marker)
+            (content)))))))
 
 ===============================================================================
 Table: a caret with nothing after it is no caption

@@ -209,8 +209,14 @@ export default grammar({
               $._table_row,
             ),
           ),
-          optional($._newline),
-          optional($.table_caption),
+          optional(
+            seq(
+              // Blank lines may come before the caption.
+              repeat($._table_blank_line),
+              repeat(alias($._table_continues, $.block_quote_marker)),
+              $.table_caption,
+            ),
+          ),
         ),
       ),
     _table_row: ($) => choice($.table_header, $.table_separator, $.table_row),
@@ -249,7 +255,7 @@ export default grammar({
     table_caption: ($) =>
       seq(
         field("marker", alias($._table_caption_begin, $.marker)),
-        field("content", alias(repeat1($._inline_line), $.content)),
+        field("content", alias($._paragraph_content, $.content)),
         $._table_caption_end,
       ),
 
@@ -1173,12 +1179,15 @@ export default grammar({
     // `_table_row_end_newline` consumes the ending newline, and the text before
     // it that is in no cell, as in the verbatim of "|a|`b|".
     $._table_row_end_newline,
-    // Continuation marker (consumes the `>`) emitted only when the next
-    // block-quote line is another table row, so a non-row line ends the table.
+    // Continuation marker (consumes the `>`) emitted only on a block-quote line
+    // of the same table: a row, the caption, or a blank line above the caption.
+    // So any other line ends the table.
     $._table_continues,
+    // A blank line without a `>` between the rows of a table and its caption.
+    $._table_blank_line,
     // `_table_cell_end` consumes the ending `|`.
     $._table_cell_end,
-    // Table captions have significant whitespace but contain only inline.
+    // A table caption contains only inline, and goes on as a paragraph does.
     $._table_caption_begin,
     $._table_caption_end,
     // The `{` that begins a block attribute (scans the entire attribute to avoid
