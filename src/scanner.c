@@ -80,6 +80,7 @@ typedef enum {
 
   VERBATIM_BEGIN,
   VERBATIM_END,
+  RAW_INLINE_END,
   VERBATIM_CONTENT,
 
   // The different spans.
@@ -302,19 +303,19 @@ typedef struct {
 } LineScan;
 
 // The lexer of a scan ahead. It reads the parser's lexer, and can go back to
-// the start of a line.
+// the start of a line, or to the end of a verbatim.
 //
 // The open blocks look at the start of each line to say which of them take it,
 // and they read a line such as `| *a* |` whole. The scan has to read the same
 // characters after that, and the parser's lexer can't go back, so this one
-// keeps them.
+// keeps them. It also keeps what may be the raw format of a verbatim.
 //
 // A scan ahead marks the end of no token and asks for no column, so this lexer
 // has no functions for that.
 typedef struct {
   TSLexer lexer;
   TSLexer *source;
-  // The characters since the start of the line.
+  // The characters since the place that the scan may go back to.
   Array(int32_t) line;
   // Which of them comes next? If there is none, the next one is that of
   // `source`.
@@ -569,6 +570,24 @@ static TSLexer *look_ahead(Scanner *s, TSLexer *lexer) {
   array_clear(&ahead->line);
   show_lookahead(ahead);
   return &ahead->lexer;
+}
+
+// Keep the characters that a scan ahead reads from here on. Returns this place, for
+// `go_back`.
+static uint32_t keep_line(LookAhead *ahead) {
+  if (ahead->next == ahead->line.size) {
+    ahead->next = 0;
+    array_clear(&ahead->line);
+  }
+  ahead->keeps_line = true;
+  return ahead->next;
+}
+
+// Take a scan ahead back to a place that `keep_line` returned.
+static void go_back(LookAhead *ahead, uint32_t place) {
+  ahead->keeps_line = false;
+  ahead->next = place;
+  show_lookahead(ahead);
 }
 
 static bool is_whitespace_or_end_next(TSLexer *lexer) {
@@ -942,6 +961,40 @@ static bool parse_code_block_end(Scanner *s, TSLexer *lexer,
   return true;
 }
 
+// Scan the raw format that may follow the backticks that end a verbatim, as in
+// "`<br>`{=html}". It has at least one character, and no whitespace or `{`, and
+// the first `}` ends it. Any other `{=` is text or begins a highlight.
+static bool scan_raw_format(Scanner *s, TSLexer *lexer) {
+  if (lexer->lookahead != '{') {
+    return false;
+  }
+  // `advance` would skip a carriage return, which is whitespace.
+  lexer->advance(lexer, false);
+  if (lexer->lookahead != '=') {
+    return false;
+  }
+  lexer->advance(lexer, false);
+
+  const Block *block = peek_block(s);
+  const bool in_row = block && block->type == TABLE_ROW;
+  bool is_empty = true;
+  bool is_escaped = false;
+  while (!is_whitespace_or_end_next(lexer) && lexer->lookahead != '{') {
+    if (lexer->lookahead == '}') {
+      advance(s, lexer);
+      return !is_empty;
+    }
+    // The cell of a table ends first.
+    if (in_row && lexer->lookahead == '|' && !is_escaped) {
+      return false;
+    }
+    is_escaped = lexer->lookahead == '\\' && !is_escaped;
+    is_empty = false;
+    lexer->advance(lexer, false);
+  }
+  return false;
+}
+
 // Begin a code block at a fence of backticks or tildes. Backticks that are no fence
 // begin or end a verbatim, and such tildes are text or mark a subscript.
 static bool parse_code_block_begin_or_verbatim(Scanner *s, TSLexer *lexer,
@@ -973,7 +1026,8 @@ static bool parse_code_block_begin_or_verbatim(Scanner *s, TSLexer *lexer,
   Inline *top = peek_inline(s);
   if (valid_symbols[VERBATIM_END] && top && top->type == VERBATIM) {
     remove_inline(s);
-    lexer->result_symbol = VERBATIM_END;
+    lexer->result_symbol =
+        scan_raw_format(s, lexer) ? RAW_INLINE_END : VERBATIM_END;
     return true;
   }
   if (valid_symbols[VERBATIM_BEGIN]) {
@@ -2823,18 +2877,10 @@ static bool scan_span_end_marker(Scanner *s, TSLexer *lexer, InlineType type) {
 // The scan then reads that line from its start, with the markers of block
 // quotes, which are text inside an element.
 static bool scan_next_line(Scanner *s, TSLexer *lexer) {
-  LookAhead *ahead = &s->ahead;
   advance(s, lexer);
-  if (ahead->next == ahead->line.size) {
-    ahead->next = 0;
-    array_clear(&ahead->line);
-  }
-  uint32_t line_start = ahead->next;
-  ahead->keeps_line = true;
+  uint32_t line_start = keep_line(&s->ahead);
   bool goes_on = paragraph_goes_on(s, lexer);
-  ahead->keeps_line = false;
-  ahead->next = line_start;
-  show_lookahead(ahead);
+  go_back(&s->ahead, line_start);
   return goes_on;
 }
 
@@ -2881,6 +2927,17 @@ static bool scan_verbatim_end(Scanner *s, TSLexer *lexer, uint8_t ticks) {
     }
   }
   return false;
+}
+
+// Pass the raw format after a verbatim. The scan goes back if there is none, as the
+// text after the `{=` may have markers.
+static void pass_raw_format(Scanner *s, TSLexer *lexer) {
+  uint32_t verbatim_end = keep_line(&s->ahead);
+  if (scan_raw_format(s, lexer)) {
+    s->ahead.keeps_line = false;
+  } else {
+    go_back(&s->ahead, verbatim_end);
+  }
 }
 
 // Do the brackets that the scanner has just passed begin a span? An attribute that
@@ -2975,6 +3032,7 @@ static Opening scan_opening(Scanner *s, TSLexer *lexer, InlineType type,
       if (!scan_verbatim_end(s, lexer, consume_chars(s, lexer, '`'))) {
         return text;
       }
+      pass_raw_format(s, lexer);
       continue;
     case '|':
       if (in_row) {
@@ -3990,6 +4048,8 @@ static char *token_type_s(TokenType t) {
     return "VERBATIM_BEGIN";
   case VERBATIM_END:
     return "VERBATIM_END";
+  case RAW_INLINE_END:
+    return "RAW_INLINE_END";
   case VERBATIM_CONTENT:
     return "VERBATIM_CONTENT";
 

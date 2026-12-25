@@ -12688,6 +12688,224 @@ Raw inline
         (language)))))
 
 ===============================================================================
+Raw inline: a format that nothing closes is text
+===============================================================================
+`a`{=b
+
+`a`{=
+
+`a`{=b
+c}
+
+- `a`{=b
+- c}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph
+          (verbatim
+            (verbatim_marker_begin)
+            (content)
+            (verbatim_marker_end)))))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
+Raw inline: a format is not empty and has no space
+===============================================================================
+`a`{=}
+
+`a`{=b c}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end)))
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))))
+
+===============================================================================
+Raw inline: a highlight right after a verbatim
+===============================================================================
+`a`{=b c=}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (verbatim
+      (verbatim_marker_begin)
+      (content)
+      (verbatim_marker_end))
+    (highlighted
+      (highlighted_begin)
+      (content)
+      (highlighted_end))))
+
+===============================================================================
+Raw inline: a format may have an equals sign
+===============================================================================
+`a`{=b=}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (raw_inline
+      (raw_inline_marker_begin)
+      (content)
+      (raw_inline_marker_end)
+      (raw_inline_attribute
+        (language)))))
+
+===============================================================================
+Raw inline: a format after math
+===============================================================================
+$`a`{=b} and $$`a`{=c}
+
+$`a`{=b c}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (raw_inline
+      (math_marker)
+      (raw_inline_marker_begin)
+      (content)
+      (raw_inline_marker_end)
+      (raw_inline_attribute
+        (language)))
+    (raw_inline
+      (math_marker)
+      (raw_inline_marker_begin)
+      (content)
+      (raw_inline_marker_end)
+      (raw_inline_attribute
+        (language))))
+  (paragraph
+    (math
+      (math_marker)
+      (math_marker_begin)
+      (content)
+      (math_marker_end))))
+
+===============================================================================
+Raw inline: a marker in a format ends no span
+===============================================================================
+*`a`{=b*c}
+
+{=`a`{=b}=}
+
+[`a`{=b]c}](d)
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (raw_inline
+      (raw_inline_marker_begin)
+      (content)
+      (raw_inline_marker_end)
+      (raw_inline_attribute
+        (language))))
+  (paragraph
+    (highlighted
+      (highlighted_begin)
+      (content
+        (raw_inline
+          (raw_inline_marker_begin)
+          (content)
+          (raw_inline_marker_end)
+          (raw_inline_attribute
+            (language))))
+      (highlighted_end)))
+  (paragraph
+    (inline_link
+      (link_text
+        (raw_inline
+          (raw_inline_marker_begin)
+          (content)
+          (raw_inline_marker_end)
+          (raw_inline_attribute
+            (language))))
+      (inline_link_destination))))
+
+===============================================================================
+Raw inline: a cell of a table ends a format
+===============================================================================
+| `a`{=b} | c |
+| `a`{=b|c} |
+| `a`{=b\|c} |
+| `a`{=`b`=} |
+
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell
+        (raw_inline
+          (raw_inline_marker_begin)
+          (content)
+          (raw_inline_marker_end)
+          (raw_inline_attribute
+            (language))))
+      (table_cell))
+    (table_row
+      (table_cell
+        (verbatim
+          (verbatim_marker_begin)
+          (content)
+          (verbatim_marker_end)))
+      (table_cell))
+    (table_row
+      (table_cell
+        (raw_inline
+          (raw_inline_marker_begin)
+          (content)
+          (raw_inline_marker_end)
+          (raw_inline_attribute
+            (language)))))
+    (table_row
+      (table_cell
+        (raw_inline
+          (raw_inline_marker_begin)
+          (content)
+          (raw_inline_marker_end)
+          (raw_inline_attribute
+            (language)))))))
+
+===============================================================================
 Math: Simple
 ===============================================================================
 $`1 + 2`

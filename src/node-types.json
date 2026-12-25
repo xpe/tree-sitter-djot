@@ -1978,6 +1978,16 @@
             "named": true
           }
         ]
+      },
+      "math_marker": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "math_marker",
+            "named": true
+          }
+        ]
       }
     }
   },

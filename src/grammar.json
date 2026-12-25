@@ -1566,7 +1566,7 @@
     },
     "language": {
       "type": "PATTERN",
-      "value": "[^\\n\\t \\{\\}=]+"
+      "value": "[^\\n\\r\\t {}]+"
     },
     "_code_language": {
       "type": "PATTERN",
@@ -3857,6 +3857,36 @@
       "type": "SEQ",
       "members": [
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "math_marker",
+              "content": {
+                "type": "ALIAS",
+                "content": {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "STRING",
+                      "value": "$$"
+                    },
+                    {
+                      "type": "STRING",
+                      "value": "$"
+                    }
+                  ]
+                },
+                "named": true,
+                "value": "math_marker"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "FIELD",
           "name": "begin_marker",
           "content": {
@@ -3889,7 +3919,7 @@
             "type": "ALIAS",
             "content": {
               "type": "SYMBOL",
-              "name": "_verbatim_end"
+              "name": "_raw_inline_end"
             },
             "named": true,
             "value": "raw_inline_marker_end"
@@ -4510,6 +4540,7 @@
     ],
     [
       "inline_math",
+      "raw_inline",
       "_symbol_fallback"
     ],
     [
@@ -4778,6 +4809,10 @@
     {
       "type": "SYMBOL",
       "name": "_verbatim_end"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_raw_inline_end"
     },
     {
       "type": "SYMBOL",

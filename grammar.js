@@ -14,7 +14,7 @@ export default grammar({
     [$.insert_begin, $._symbol_fallback],
     [$.delete_begin, $._symbol_fallback],
     [$.footnote_marker_begin, $._symbol_fallback],
-    [$.inline_math, $._symbol_fallback],
+    [$.inline_math, $.raw_inline, $._symbol_fallback],
     [$.link_text, $._symbol_fallback],
     [$._curly_bracket_span_begin, $._curly_bracket_span_fallback],
   ],
@@ -345,7 +345,8 @@ export default grammar({
         optional(field("language", alias($._raw_block_format, $.language))),
       ),
 
-    language: (_) => /[^\n\t \{\}=]+/,
+    // The format of a raw inline.
+    language: (_) => /[^\n\r\t {}]+/,
     // After a fence, the language is the rest of the word. The scanner begins a code
     // block only if one word without a backtick, or nothing, follows the fence.
     _code_language: (_) => /[^=`\n\r\t ][^`\n\r\t ]*/,
@@ -907,14 +908,18 @@ export default grammar({
         alias($._curly_bracket_span_end, "}"),
       ),
 
+    // The scanner ends the verbatim with a token of its own where a whole format
+    // follows. After math too, the format makes the content raw, and the `$` is a
+    // part of the element.
     raw_inline: ($) =>
       seq(
+        optional(field("math_marker", alias(choice("$$", "$"), $.math_marker))),
         field(
           "begin_marker",
           alias($._verbatim_begin, $.raw_inline_marker_begin),
         ),
         field("content", alias($._verbatim_text, $.content)),
-        field("end_marker", alias($._verbatim_end, $.raw_inline_marker_end)),
+        field("end_marker", alias($._raw_inline_end, $.raw_inline_marker_end)),
         field("attribute", $.raw_inline_attribute),
       ),
     raw_inline_attribute: ($) =>
@@ -1183,6 +1188,9 @@ export default grammar({
     // and to close open verbatim when a paragraph ends with a blankline.
     $._verbatim_begin,
     $._verbatim_end,
+    // Ends a verbatim at its backticks where a raw format follows them, such as
+    // `{=html}`. Every other `{=` after a verbatim is text or begins a highlight.
+    $._raw_inline_end,
     $._verbatim_content,
 
     // The different spans.
