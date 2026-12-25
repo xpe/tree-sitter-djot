@@ -84,4 +84,39 @@ mod tests {
             assert_eq!(node.kind(), "(", "{text}");
         }
     }
+
+    /// A line that may end at the end of a file must not repeat there: the
+    /// parse would never end, and would take more memory with each line.
+    #[test]
+    fn test_parse_ends_at_the_end_of_a_file() {
+        use std::ops::ControlFlow;
+        use std::time::{Duration, Instant};
+
+        for text in [
+            "-a--\nx\n",
+            "-\n--\nx",
+            "```\nx",
+            "``` =html\nx",
+            "> ```\n> x",
+        ] {
+            let mut parser = tree_sitter::Parser::new();
+            parser
+                .set_language(&super::LANGUAGE.into())
+                .expect("Error loading Djot parser");
+            let start = Instant::now();
+            let mut stop = |_: &tree_sitter::ParseState| {
+                if start.elapsed() > Duration::from_secs(1) {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            };
+            let tree = parser.parse_with_options(
+                &mut |at, _| text.as_bytes().get(at..).unwrap_or_default(),
+                None,
+                Some(tree_sitter::ParseOptions::new().progress_callback(&mut stop)),
+            );
+            assert!(tree.is_some(), "the parse of {text:?} never ends");
+        }
+    }
 }

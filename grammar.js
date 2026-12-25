@@ -304,9 +304,20 @@ export default grammar({
       ),
 
     language: (_) => /[^\n\t \{\}=]+/,
+    // Only the last line may end at the end of the file. A repeated line that
+    // could would repeat there forever, as an empty line that consumes nothing.
     code: ($) =>
-      prec.left(repeat1(seq(optional($._block_quote_prefix), $._line))),
-    _line: ($) => seq(/[^\n]*/, $._eof_or_newline),
+      prec.left(
+        choice(
+          seq(
+            repeat1(seq(optional($._block_quote_prefix), $._line)),
+            optional(seq(optional($._block_quote_prefix), $._last_line)),
+          ),
+          seq(optional($._block_quote_prefix), $._last_line),
+        ),
+      ),
+    _line: ($) => seq(/[^\n]*/, $._newline),
+    _last_line: ($) => seq(/[^\n]*/, $._eof_or_newline),
 
     thematic_break: ($) =>
       seq(
