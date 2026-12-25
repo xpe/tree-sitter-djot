@@ -450,8 +450,21 @@ export default grammar({
     class: ($) => seq(".", alias($.class_name, "class")),
     identifier: (_) => token(seq("#", token.immediate(/[^\s\}]+/))),
     key_value: ($) => seq(field("key", $.key), "=", field("value", $.value)),
-    key: ($) => $._id,
-    value: (_) => choice(/"([^"\\\r\n]|\\[^\r\n])*"/, /\w+/),
+    key: ($) => $._attribute_name,
+    value: ($) =>
+      choice(
+        /"([^"\\\r\n]|\\[^\r\n])*"/,
+        // A quoted value of an inline attribute may go on over several lines. A
+        // backslash escapes a character on the first of them alone.
+        seq(
+          /"([^"\\\r\n]|\\[^\r\n])*\\?/,
+          $._newline_inline,
+          repeat(seq(/[^"\r\n]+/, $._newline_inline)),
+          /[^"\r\n]*"/,
+        ),
+        $._attribute_name,
+      ),
+    _attribute_name: (_) => /[\w:-]+/,
 
     // Paragraphs are a bit special parsing wise as it's the "fallback"
     // block, where everything that doesn't fit will go.
@@ -554,9 +567,12 @@ export default grammar({
                 choice(
                   // Use precedence for inline attribute as well to allow
                   // closure before other elements.
-                  prec.dynamic(
-                    2 * ELEMENT_PRECEDENCE,
-                    field("attribute", $.inline_attribute),
+                  seq(
+                    prec.dynamic(
+                      2 * ELEMENT_PRECEDENCE,
+                      field("attribute", $.inline_attribute),
+                    ),
+                    optional($._more_inline_attributes),
                   ),
                   $._curly_bracket_span_fallback,
                 ),
@@ -765,15 +781,20 @@ export default grammar({
       ),
 
     span: ($) =>
-      seq(
-        $._bracketed_text_open,
-        field("content", alias($._inline, $.content)),
-        // Prefer span over regular text + inline attribute.
-        prec.dynamic(
-          ELEMENT_PRECEDENCE,
-          alias($._square_bracket_span_end, "]"),
+      choice(
+        seq(
+          $._bracketed_text_open,
+          field("content", alias($._inline, $.content)),
+          // Prefer span over regular text + inline attribute.
+          prec.dynamic(
+            ELEMENT_PRECEDENCE,
+            alias($._square_bracket_span_end, "]"),
+          ),
+          field("attribute", $.inline_attribute),
+          optional($._more_inline_attributes),
         ),
-        field("attribute", $.inline_attribute),
+        // The brackets may be empty, as in `[]{.a}`.
+        seq("[]", $._more_inline_attributes),
       ),
 
     _bracketed_text_open: ($) =>
@@ -792,11 +813,26 @@ export default grammar({
         seq(
           $._whitespace1,
           choice(
-            prec.dynamic(
-              2 * ELEMENT_PRECEDENCE,
-              field("attribute", $.inline_attribute),
+            seq(
+              prec.dynamic(
+                2 * ELEMENT_PRECEDENCE,
+                field("attribute", $.inline_attribute),
+              ),
+              optional($._more_inline_attributes),
             ),
             $._curly_bracket_span_fallback,
+          ),
+        ),
+      ),
+
+    // Several attributes may follow each other, as in `a{.b}{.c}`.
+    _more_inline_attributes: ($) =>
+      repeat1(
+        seq(
+          $._attribute_open_check,
+          prec.dynamic(
+            2 * ELEMENT_PRECEDENCE,
+            field("attribute", $.inline_attribute),
           ),
         ),
       ),
@@ -856,10 +892,7 @@ export default grammar({
         "%",
         field(
           "content",
-          alias(
-            repeat(choice($.backslash_escape, /[^%}\n]/, $._comment_newline)),
-            $.content,
-          ),
+          alias(repeat(choice(/[^%}\n]/, $._comment_newline)), $.content),
         ),
         choice(alias($._comment_end_marker, "%"), $._comment_close),
       ),
@@ -1186,6 +1219,10 @@ export default grammar({
     // Zero-width gate after the marker of a span, emitted only if something closes
     // the span.
     $._span_open_check,
+
+    // Zero-width gate at the `{` of an attribute that comes after another one, or
+    // after empty brackets.
+    $._attribute_open_check,
 
     // Consumes the `]` in a bracketed text and decrements the bracket counter data.
     $._square_bracket_span_text_close,

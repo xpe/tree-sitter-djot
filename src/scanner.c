@@ -111,6 +111,7 @@ typedef enum {
   IMAGE_OPEN_CHECK,
   BRACKETED_TEXT_OPEN_CHECK,
   SPAN_OPEN_CHECK,
+  ATTRIBUTE_OPEN_CHECK,
   SQUARE_BRACKET_SPAN_TEXT_CLOSE,
   AUTOLINK_BEGIN,
 
@@ -363,6 +364,7 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
                             TokenType token);
 static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                    LineScan *line);
+static bool scan_next_line(Scanner *s, TSLexer *lexer);
 static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
 static bool scan_rest_of_thematic_break(Scanner *s, TSLexer *lexer);
 static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer);
@@ -742,8 +744,8 @@ static bool scan_identifier(Scanner *s, TSLexer *lexer) {
   return any_scanned;
 }
 
-// Scan the name of a class, which may also have colons, as in `a:b`.
-static bool scan_class_name(Scanner *s, TSLexer *lexer) {
+// Scan a name in an attribute, which may also have colons, as in `a:b`.
+static bool scan_attribute_name(Scanner *s, TSLexer *lexer) {
   bool any_scanned = false;
   for (;;) {
     if (lexer->lookahead == ':') {
@@ -753,18 +755,6 @@ static bool scan_class_name(Scanner *s, TSLexer *lexer) {
     }
     any_scanned = true;
   }
-}
-
-static bool scan_until_unescaped(Scanner *s, TSLexer *lexer, char c) {
-  while (!lexer->eof(lexer)) {
-    if (lexer->lookahead == c) {
-      return true;
-    } else if (lexer->lookahead == '\\') {
-      advance(s, lexer);
-    }
-    advance(s, lexer);
-  }
-  return false;
 }
 
 static bool parse_indented_content_spacer(Scanner *s, TSLexer *lexer,
@@ -1620,7 +1610,7 @@ static bool parse_plus(Scanner *s, TSLexer *lexer, const bool *valid_symbols) {
 static bool scan_rest_of_div_fence(Scanner *s, TSLexer *lexer,
                                    bool *has_class) {
   consume_whitespace(s, lexer);
-  *has_class = scan_class_name(s, lexer);
+  *has_class = scan_attribute_name(s, lexer);
   return scan_rest_is_blank(s, lexer);
 }
 
@@ -1960,127 +1950,144 @@ static bool parse_table_caption_begin(Scanner *s, TSLexer *lexer) {
   return true;
 }
 
-// Scan until the end of a comment, either consuming the next `%`
-// or before the ending `}`.
-static bool scan_comment(Scanner *s, TSLexer *lexer, uint8_t indent,
-                         bool *must_be_inline_comment) {
-  if (lexer->lookahead != '%') {
+// What `scan_attribute` finds out about an attribute besides its end.
+typedef struct {
+  // Is it an inline comment, which has the form `{% ... %}`?
+  bool is_comment;
+  // Is there nothing in it, as in `{}`?
+  bool is_empty;
+  // Has each later line the indentation that a block attribute asks for?
+  bool is_aligned;
+} AttributeScan;
+
+// Scan past the end of a line in an attribute. Does the attribute go on there?
+static bool scan_attribute_line_end(Scanner *s, TSLexer *lexer,
+                                    const uint8_t *indent,
+                                    AttributeScan *attribute) {
+  if (!indent) {
+    return scan_next_line(s, lexer);
+  }
+  advance(s, lexer);
+  if (consume_whitespace(s, lexer) != *indent) {
+    attribute->is_aligned = false;
+  }
+  // Can only have one newline in a row for a valid attribute.
+  return lexer->lookahead != '\n';
+}
+
+// Scan one character of a comment or of a quoted value. Does the attribute go on
+// after it?
+static bool scan_attribute_text(Scanner *s, TSLexer *lexer,
+                                const uint8_t *indent,
+                                AttributeScan *attribute) {
+  if (lexer->lookahead == '\n') {
+    return scan_attribute_line_end(s, lexer, indent, attribute);
+  }
+  // A `|` ends the cell of a table that the attribute is in.
+  const Block *block = peek_block(s);
+  if (lexer->eof(lexer) ||
+      (lexer->lookahead == '|' && block && block->type == TABLE_ROW)) {
     return false;
   }
   advance(s, lexer);
-
-  while (!lexer->eof(lexer)) {
-    switch (lexer->lookahead) {
-    case '%':
-      advance(s, lexer);
-      return true;
-    case '}':
-      return true;
-    case '\\':
-      advance(s, lexer);
-      break;
-    case '\n':
-      advance(s, lexer);
-      // Need to match indent for comments inside attributes
-      // but not for inline comments.
-      if (indent != consume_whitespace(s, lexer)) {
-        *must_be_inline_comment = true;
-      }
-      // Can only have one newline in a row for a valid attribute.
-      if (lexer->lookahead == '\n') {
-        return false;
-      }
-      break;
-    }
-    advance(s, lexer);
-  }
-  return false;
+  return true;
 }
 
-static bool scan_value(Scanner *s, TSLexer *lexer) {
-  if (lexer->lookahead == '"') {
-    // First "
-    advance(s, lexer);
-    if (!scan_until_unescaped(s, lexer, '"')) {
+// Scan a comment from its `%` to after its closing `%`, or up to the `}` of its
+// attribute, which ends it too.
+static bool scan_comment(Scanner *s, TSLexer *lexer, const uint8_t *indent,
+                         AttributeScan *attribute) {
+  advance(s, lexer);
+  while (lexer->lookahead != '%' && lexer->lookahead != '}') {
+    if (!scan_attribute_text(s, lexer, indent, attribute)) {
       return false;
     }
-    // Last "
-    advance(s, lexer);
-    return true;
-  } else {
-    return scan_identifier(s, lexer);
   }
+  if (lexer->lookahead == '%') {
+    advance(s, lexer);
+  }
+  return true;
+}
+
+// Scan a quoted value from its `"` to after its closing `"`. A backslash escapes
+// the next character on the first line alone, and only an inline attribute may
+// have more lines.
+static bool scan_quoted_value(Scanner *s, TSLexer *lexer, const uint8_t *indent,
+                              AttributeScan *attribute) {
+  bool has_escapes = true;
+  advance(s, lexer);
+  while (lexer->lookahead != '"') {
+    if (lexer->lookahead == '\n') {
+      has_escapes = false;
+      if (indent) {
+        return false;
+      }
+    } else if (lexer->lookahead == '\\' && has_escapes) {
+      advance(s, lexer);
+      if (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
+        advance(s, lexer);
+      }
+      continue;
+    }
+    if (!scan_attribute_text(s, lexer, indent, attribute)) {
+      return false;
+    }
+  }
+  advance(s, lexer);
+  return true;
 }
 
 // Scan an attribute or a comment from after its `{` up to its `}`, which isn't
-// consumed. A later line of a block attribute has the indentation `indent`.
-static bool scan_attribute(Scanner *s, TSLexer *lexer, uint8_t indent,
-                           bool *can_be_inline_comment,
-                           bool *must_be_inline_comment) {
-  // An inline comment must follow the `{% ... %}` format.
-  *can_be_inline_comment = lexer->lookahead == '%';
-  *must_be_inline_comment = false;
+// consumed. A later line of a block attribute has the indentation `indent`. An
+// inline attribute has no `indent`, and may go on over the lines of its paragraph.
+static bool scan_attribute(Scanner *s, TSLexer *lexer, const uint8_t *indent,
+                           AttributeScan *attribute) {
+  attribute->is_comment = lexer->lookahead == '%';
+  attribute->is_empty = true;
+  attribute->is_aligned = true;
 
   while (!lexer->eof(lexer)) {
-    uint8_t space = consume_whitespace(s, lexer);
-    if (space > 0) {
-      *can_be_inline_comment = false;
+    if (consume_whitespace(s, lexer) > 0) {
+      attribute->is_comment = false;
+    }
+    if (lexer->lookahead == '}') {
+      return true;
+    }
+    if (lexer->lookahead == '\n') {
+      attribute->is_comment = false;
+      if (!scan_attribute_line_end(s, lexer, indent, attribute)) {
+        return false;
+      }
+      continue;
     }
 
-    switch (lexer->lookahead) {
-    case '\\':
-      *can_be_inline_comment = false;
+    // An inline comment has nothing beside it.
+    attribute->is_comment = attribute->is_comment && attribute->is_empty;
+    attribute->is_empty = false;
+    if (lexer->lookahead == '%') {
+      if (!scan_comment(s, lexer, indent, attribute)) {
+        return false;
+      }
+      continue;
+    }
+    if (lexer->lookahead == '.' || lexer->lookahead == '#') {
       advance(s, lexer);
-      advance(s, lexer);
-      break;
-    case '}':
-      return true;
-    case '.':
-      *can_be_inline_comment = false;
-      advance(s, lexer);
-      if (!scan_class_name(s, lexer)) {
-        return false;
-      }
-      break;
-    case '#':
-      *can_be_inline_comment = false;
-      advance(s, lexer);
-      if (!scan_identifier(s, lexer)) {
-        return false;
-      }
-      break;
-    case '%':
-      if (!scan_comment(s, lexer, indent, must_be_inline_comment)) {
-        return false;
-      }
-      break;
-    case '\n':
-      *can_be_inline_comment = false;
-      advance(s, lexer);
-      // Need to match indent!
-      if (indent != consume_whitespace(s, lexer)) {
-        return false;
-      }
-      // Can only have one newline in a row for a valid attribute.
-      if (lexer->lookahead == '\n') {
-        return false;
-      }
-      break;
-    default:
-      *can_be_inline_comment = false;
-      // First scan a key
-      if (!scan_identifier(s, lexer)) {
-        return false;
-      }
-      // Must have equals
-      if (lexer->lookahead != '=') {
+    } else {
+      if (!scan_attribute_name(s, lexer) || lexer->lookahead != '=') {
         return false;
       }
       advance(s, lexer);
-      // Then scan the value
-      if (!scan_value(s, lexer)) {
-        return false;
+      if (lexer->lookahead == '"') {
+        if (!scan_quoted_value(s, lexer, indent, attribute)) {
+          return false;
+        }
+        continue;
       }
+    }
+    // The name of a class or an identifier, or a value, ends at a space.
+    if (!scan_attribute_name(s, lexer) ||
+        !(lexer->lookahead == '}' || is_whitespace_or_end_next(lexer))) {
+      return false;
     }
   }
   return false;
@@ -2108,17 +2115,17 @@ static bool parse_open_curly_bracket(Scanner *s, TSLexer *lexer,
   // Match indent to one past the `{`
   uint8_t indent = add_columns(s->indent, 1);
 
-  bool can_be_inline_comment;
-  bool must_be_inline_comment;
-  if (!scan_attribute(s, lexer, indent, &can_be_inline_comment,
-                      &must_be_inline_comment)) {
+  AttributeScan attribute;
+  if (!scan_attribute(s, lexer,
+                      valid_symbols[BLOCK_ATTRIBUTE_BEGIN] ? &indent : NULL,
+                      &attribute)) {
     return false;
   }
-  if (can_be_inline_comment && valid_symbols[INLINE_COMMENT_BEGIN]) {
+  if (attribute.is_comment && valid_symbols[INLINE_COMMENT_BEGIN]) {
     lexer->result_symbol = INLINE_COMMENT_BEGIN;
     return true;
   }
-  if (!must_be_inline_comment && valid_symbols[BLOCK_ATTRIBUTE_BEGIN]) {
+  if (attribute.is_aligned && valid_symbols[BLOCK_ATTRIBUTE_BEGIN]) {
     lexer->result_symbol = BLOCK_ATTRIBUTE_BEGIN;
     return true;
   }
@@ -2240,11 +2247,10 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
   case '{': {
     // Text may follow a block attribute, but such a line is a paragraph.
     advance(s, lexer);
-    bool can_be_inline_comment;
-    bool must_be_inline_comment;
-    if (scan_attribute(s, lexer, indent + 1, &can_be_inline_comment,
-                       &must_be_inline_comment) &&
-        !must_be_inline_comment) {
+    uint8_t attribute_indent = add_columns(indent, 1);
+    AttributeScan attribute;
+    if (scan_attribute(s, lexer, &attribute_indent, &attribute) &&
+        attribute.is_aligned) {
       advance(s, lexer);
       found = scan_rest_is_blank(s, lexer);
     }
@@ -2770,61 +2776,6 @@ static bool scan_next_line(Scanner *s, TSLexer *lexer) {
   return !lexer->eof(lexer) && lexer->lookahead != '\n';
 }
 
-// Returns true if the lookahead matches the `top` end marker.
-// For bracketed forms `consumed_marker` is set to true as the scanner advances.
-static bool try_consume_span_end_marker(Scanner *s, TSLexer *lexer,
-                                        const Inline *top,
-                                        bool *consumed_marker) {
-  *consumed_marker = false;
-  if (lexer->lookahead != inline_marker(top->type)) {
-    return false;
-  }
-  if (inline_span_type(top->type) != SpanBracketed) {
-    return true;
-  }
-  // Bracketed form, need to advance to check.
-  advance(s, lexer);
-  *consumed_marker = true;
-  if (lexer->lookahead == '}') {
-    return true;
-  }
-  return false;
-}
-
-// Scan until `c`, aborting if an ending marker for the `top` element is
-// found.
-static bool scan_until(Scanner *s, TSLexer *lexer, char c, const Inline *top) {
-  while (!lexer->eof(lexer)) {
-    // Check target before span-end so `[ref]`'s `]` beats an outer `]` close.
-    if (lexer->lookahead == c) {
-      return true;
-    }
-    if (top) {
-      bool consumed_marker = false;
-      if (try_consume_span_end_marker(s, lexer, top, &consumed_marker)) {
-        return false;
-      }
-      if (consumed_marker) {
-        continue;
-      }
-    }
-    if (lexer->lookahead == '\\') {
-      advance(s, lexer);
-      advance(s, lexer);
-    } else if (lexer->lookahead == '\n') {
-      // One newline is ok in inline spans, but not several in a row.
-      advance(s, lexer);
-      consume_whitespace(s, lexer);
-      if (lexer->lookahead == '\n') {
-        return false;
-      }
-    } else {
-      advance(s, lexer);
-    }
-  }
-  return false;
-}
-
 // Which closing marker ends an open element? A marker that needs a `}` after it,
 // as in `*}`, has this bit.
 static const uint8_t BRACED = 1 << 7;
@@ -2866,6 +2817,25 @@ static bool scan_verbatim_end(Scanner *s, TSLexer *lexer, uint8_t ticks) {
     } else {
       advance(s, lexer);
     }
+  }
+  return false;
+}
+
+// Do the brackets that the scanner has just passed begin a span? An attribute that
+// isn't empty has to follow, and one that is empty may come before it.
+static bool scan_span_attribute(Scanner *s, TSLexer *lexer) {
+  while (lexer->lookahead == '{') {
+    advance(s, lexer);
+    AttributeScan attribute;
+    // A `{-` or a `{_` begins no attribute, though a name may begin with either.
+    if (is_span_marker(lexer->lookahead) ||
+        !scan_attribute(s, lexer, NULL, &attribute)) {
+      return false;
+    }
+    if (!attribute.is_empty) {
+      return true;
+    }
+    advance(s, lexer);
   }
   return false;
 }
@@ -3086,12 +3056,8 @@ static Opening scan_opening(Scanner *s, TSLexer *lexer, InlineType type,
     if (closer != ']') {
       return blank_before ? OPENS_NOTHING : OPENS_ELEMENT;
     }
-    if (lexer->lookahead == '{' && !is_image) {
-      advance(s, lexer);
-      if (!is_span_marker(lexer->lookahead) &&
-          scan_until(s, lexer, '}', peek_inline(s))) {
-        return OPENS_ELEMENT;
-      }
+    if (!is_image && scan_span_attribute(s, lexer)) {
+      return OPENS_ELEMENT;
     }
     return text;
   }
@@ -3125,6 +3091,19 @@ static bool parse_bracket_open_check(Scanner *s, TSLexer *lexer,
   }
   lexer->result_symbol = IN_FALLBACK;
   return valid_symbols[IN_FALLBACK];
+}
+
+// Zero-width gate at the `{` of an attribute that follows another one, as in
+// `a{.b}{.c}`, or that makes a span of the empty brackets before it, as in
+// `[]{.a}`.
+static bool parse_attribute_open_check(Scanner *s, TSLexer *lexer) {
+  // Not after spaces or marks that a scan above has skipped.
+  if (s->advanced > 0 || (s->state & STATE_CONSUMED_INDENT_AT_SCAN_START) ||
+      !scan_span_attribute(s, lexer)) {
+    return false;
+  }
+  lexer->result_symbol = ATTRIBUTE_OPEN_CHECK;
+  return true;
 }
 
 // Consume a `]` in text that belongs to a `[` in text: that of the open
@@ -3256,6 +3235,12 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
       token = IN_FALLBACK;
       break;
     }
+  }
+  // A `{` in text begins an attribute only if a whole one follows.
+  AttributeScan attribute;
+  if (inline_type == CURLY_BRACKET_SPAN && valid_symbols[IN_FALLBACK] &&
+      !scan_attribute(s, lexer, NULL, &attribute)) {
+    token = IN_FALLBACK;
   }
   // Keep emphasis/strong lookahead inside the list paragraph so a shifted
   // GLR parse cannot pair one item's closing marker with the next item's
@@ -3624,6 +3609,9 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     }
     break;
   case '{':
+    if (valid_symbols[ATTRIBUTE_OPEN_CHECK]) {
+      return parse_attribute_open_check(s, lexer);
+    }
     if (parse_open_curly_bracket(s, lexer, valid_symbols)) {
       return true;
     }
@@ -3996,6 +3984,8 @@ static char *token_type_s(TokenType t) {
     return "BRACKETED_TEXT_OPEN_CHECK";
   case SPAN_OPEN_CHECK:
     return "SPAN_OPEN_CHECK";
+  case ATTRIBUTE_OPEN_CHECK:
+    return "ATTRIBUTE_OPEN_CHECK";
   case SQUARE_BRACKET_SPAN_TEXT_CLOSE:
     return "SQUARE_BRACKET_SPAN_TEXT_CLOSE";
   case AUTOLINK_BEGIN:

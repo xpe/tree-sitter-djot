@@ -2984,6 +2984,47 @@ Block attribute: comment before heading
       (content))))
 
 ===============================================================================
+Block attribute: a value with a colon and a hyphen
+===============================================================================
+{a=b:c-d e:f=g}
+h
+
+-------------------------------------------------------------------------------
+
+(document
+  (block_attribute
+    (args
+      (key_value
+        (key)
+        (value))
+      (key_value
+        (key)
+        (value))))
+  (paragraph))
+
+===============================================================================
+Block attribute: braces that begin none
+===============================================================================
+{ \ } *a
+
+{.a.b}
+
+{#a$}
+
+{a="b
+ c"}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (backslash_escape))
+  (paragraph)
+  (paragraph)
+  (paragraph
+    (quotation_marks)))
+
+===============================================================================
 Block attribute: trailing text on same line
 ===============================================================================
 {.foo} more
@@ -11612,7 +11653,7 @@ a #{% b %} c
           (content))))))
 
 ===============================================================================
-Inline attribute: inline comment escape %
+Inline attribute: a backslash before a % in a comment
 ===============================================================================
 Before {% escape \% %}
 
@@ -11620,12 +11661,14 @@ Before {% escape \% %}
 
 (document
   (paragraph
-    (inline_comment
-      (content
-        (backslash_escape)))))
+    (inline_attribute
+      (args
+        (comment
+          (content))
+        (comment)))))
 
 ===============================================================================
-Inline attribute: span comment escape %
+Inline attribute: a backslash before a % in a span's comment
 ===============================================================================
 [span]{% escape \% %}
 
@@ -11638,11 +11681,11 @@ Inline attribute: span comment escape %
       (inline_attribute
         (args
           (comment
-            (content
-              (backslash_escape))))))))
+            (content))
+          (comment))))))
 
 ===============================================================================
-Inline attribute: mixed comment escape %
+Inline attribute: a backslash before a % in a comment after an identifier
 ===============================================================================
 Before{#id % escape \% %}
 
@@ -11654,8 +11697,31 @@ Before{#id % escape \% %}
       (args
         (identifier)
         (comment
-          (content
-            (backslash_escape)))))))
+          (content))
+        (comment)))))
+
+===============================================================================
+Inline attribute: a brace ends a comment after a backslash
+===============================================================================
+a{% b \} c %}
+
+[a]{% b \} c %}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_attribute
+      (args
+        (comment
+          (content)))))
+  (paragraph
+    (span
+      (content)
+      (inline_attribute
+        (args
+          (comment
+            (content)))))))
 
 ===============================================================================
 Inline attribute: tight with on link
@@ -11752,6 +11818,63 @@ text{a="p\"q"} after
           (value))))))
 
 ===============================================================================
+Inline attribute: quoted value over several lines
+===============================================================================
+a{b="c
+  d\
+e\" .f}
+
+[a]{b="c \"d\"\
+  e" .f}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_attribute
+      (args
+        (key_value
+          (key)
+          (value))
+        (class))))
+  (paragraph
+    (span
+      (content)
+      (inline_attribute
+        (args
+          (key_value
+            (key)
+            (value))
+          (class))))))
+
+===============================================================================
+Inline attribute: names with colons and hyphens
+===============================================================================
+a{b:c=d-e:f #g:h}
+
+[a]{b:c=d-e:f #g:h}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_attribute
+      (args
+        (key_value
+          (key)
+          (value))
+        (identifier))))
+  (paragraph
+    (span
+      (content)
+      (inline_attribute
+        (args
+          (key_value
+            (key)
+            (value))
+          (identifier))))))
+
+===============================================================================
 Inline attribute: standalone quoted value
 ===============================================================================
 text {a="1"}
@@ -11817,6 +11940,95 @@ Inline attribute: standalone quoted value in definition term
                   (key)
                   (value))))))))
     (div_marker_end)))
+
+===============================================================================
+Inline attribute: names need a space between them
+===============================================================================
+a{.b.c} a{.b#c} a{#b$} a{b=c%d%}
+
+a{b="c".d %e%.f}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph
+    (inline_attribute
+      (args
+        (key_value
+          (key)
+          (value))
+        (class)
+        (comment
+          (content))
+        (class)))))
+
+===============================================================================
+Inline attribute: several in a row
+===============================================================================
+*a*{.b}{.c}{#d} [a](u){.b}{% c %}
+
+a{.b}{c} a {.b}{.c}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end))
+    (inline_attribute
+      (args
+        (class)))
+    (inline_attribute
+      (args
+        (class)))
+    (inline_attribute
+      (args
+        (identifier)))
+    (inline_link
+      (link_text)
+      (inline_link_destination))
+    (inline_attribute
+      (args
+        (class)))
+    (inline_attribute
+      (args
+        (comment
+          (content)))))
+  (paragraph
+    (inline_attribute
+      (args
+        (class)))
+    (inline_attribute
+      (args
+        (class)))
+    (inline_attribute
+      (args
+        (class)))))
+
+===============================================================================
+Inline attribute: a | ends its table cell
+===============================================================================
+| a{b="|"} | c{% | %} | d{e="\|"} |
+
+-------------------------------------------------------------------------------
+
+(document
+  (table
+    (table_row
+      (table_cell)
+      (table_cell
+        (quotation_marks))
+      (table_cell)
+      (table_cell)
+      (table_cell
+        (inline_attribute
+          (args
+            (key_value
+              (key)
+              (value))))))))
 
 ===============================================================================
 Span: With inline attributes
@@ -11902,6 +12114,103 @@ Span: Broken inline attribute
 -------------------------------------------------------------------------------
 
 (document
+  (paragraph))
+
+===============================================================================
+Span: brackets before braces that are no attribute
+===============================================================================
+[a]{b} [1]{b} [a]{.b.c} [a]{.b*} [a]{-b=c}
+
+[a]{ {*b*}
+
+*[a]{b}*
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end)))
+  (paragraph
+    (strong
+      (strong_begin)
+      (content)
+      (strong_end))))
+
+===============================================================================
+Span: several attributes
+===============================================================================
+[a]{.b}{.c}{#d}
+
+[a]{.b}{c} [a]{}{.b}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (span
+      (content)
+      (inline_attribute
+        (args
+          (class)))
+      (inline_attribute
+        (args
+          (class)))
+      (inline_attribute
+        (args
+          (identifier)))))
+  (paragraph
+    (span
+      (content)
+      (inline_attribute
+        (args
+          (class))))
+    (span
+      (content)
+      (inline_attribute)
+      (inline_attribute
+        (args
+          (class))))))
+
+===============================================================================
+Span: brackets before empty braces
+===============================================================================
+[a]{} [a]{ }{}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_attribute)
+    (inline_attribute
+      (args))))
+
+===============================================================================
+Span: empty brackets before an attribute
+===============================================================================
+[]{.a} []{}{.a}{#b}
+
+[]{a} []{-a=b}
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (span
+      (inline_attribute
+        (args
+          (class))))
+    (span
+      (inline_attribute)
+      (inline_attribute
+        (args
+          (class)))
+      (inline_attribute
+        (args
+          (identifier)))))
   (paragraph))
 
 ===============================================================================
