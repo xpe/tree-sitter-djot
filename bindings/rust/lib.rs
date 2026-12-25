@@ -83,6 +83,10 @@ mod tests {
             let node = tree.root_node().descendant_for_byte_range(at, at).unwrap();
             assert_eq!(node.kind(), "(", "{text}");
         }
+        // Without a url, the `)` is right after the marker.
+        let tree = parser.parse("[a]()", None).unwrap();
+        let node = tree.root_node().descendant_for_byte_range(4, 4).unwrap();
+        assert_eq!(node.kind(), ")");
     }
 
     /// Whether a parse of `text` ends within a second. A parse that never ends

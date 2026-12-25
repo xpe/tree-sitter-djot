@@ -5864,6 +5864,22 @@ Image: empty inline
       (image_description)
       (inline_link_destination))))
 
+================================================================================
+Image: without a url
+================================================================================
+![a]() and ![]()
+
+--------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_image
+      (image_description)
+      (inline_link_destination))
+    (inline_image
+      (image_description)
+      (inline_link_destination))))
+
 ===============================================================================
 Image: collapsed reference link
 ===============================================================================
@@ -7708,6 +7724,50 @@ Link: empty text inline
     (inline_link
       (link_text)
       (inline_link_destination))))
+
+================================================================================
+Link: without a url
+:cst
+================================================================================
+[a](), *[b]()*, and [[c]()](d)
+
+--------------------------------------------------------------------------------
+
+0:0  - 1:0    document
+0:0  - 1:0      paragraph
+0:0  - 0:5        inline_link
+0:0  - 0:3          text: link_text
+0:0  - 0:1            "["
+0:2  - 0:3            "]"
+0:3  - 0:5          destination: inline_link_destination
+0:3  - 0:4            "("
+0:4  - 0:5            ")"
+0:7  - 0:14       strong
+0:7  - 0:8          begin_marker: strong_begin
+0:7  - 0:8            "*"
+0:8  - 0:13         content: content
+0:8  - 0:13           inline_link
+0:8  - 0:11             text: link_text
+0:8  - 0:9                "["
+0:10 - 0:11               "]"
+0:11 - 0:13             destination: inline_link_destination
+0:11 - 0:12               "("
+0:12 - 0:13               ")"
+0:13 - 0:14         end_marker: strong_end `*`
+0:20 - 0:30       inline_link
+0:20 - 0:27         text: link_text
+0:20 - 0:21           "["
+0:21 - 0:26           inline_link
+0:21 - 0:24             text: link_text
+0:21 - 0:22               "["
+0:23 - 0:24               "]"
+0:24 - 0:26             destination: inline_link_destination
+0:24 - 0:25               "("
+0:25 - 0:26               ")"
+0:26 - 0:27           "]"
+0:27 - 0:30         destination: inline_link_destination
+0:27 - 0:28           "("
+0:29 - 0:30           ")"
 
 ===============================================================================
 Link: inline only one newline

@@ -765,11 +765,13 @@ export default grammar({
       ),
     inline_link_destination: ($) =>
       seq(
-        $._parens_span_begin,
-        $._parens_span_mark_begin,
-        $._inline_link_url,
+        $._parens_span_open,
+        // The url may be empty, as in `[a]()`.
+        optional($._inline_link_url),
         alias($._parens_span_end, ")"),
       ),
+    _parens_span_open: ($) =>
+      seq($._parens_span_begin, $._parens_span_mark_begin),
     _inline_link_url: ($) =>
       // Can escape `)`, but shouldn't capture it.
       repeat1(choice(/([^\)\n]|\\\))+/, $._newline_inline)),

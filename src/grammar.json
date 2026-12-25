@@ -3275,15 +3275,19 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_parens_span_begin"
+          "name": "_parens_span_open"
         },
         {
-          "type": "SYMBOL",
-          "name": "_parens_span_mark_begin"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_inline_link_url"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_inline_link_url"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "ALIAS",
@@ -3293,6 +3297,19 @@
           },
           "named": false,
           "value": ")"
+        }
+      ]
+    },
+    "_parens_span_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_parens_span_begin"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_parens_span_mark_begin"
         }
       ]
     },
