@@ -1219,7 +1219,7 @@ static bool parse_code_block_begin_or_verbatim(Scanner *s, TSLexer *lexer,
   return false;
 }
 
-// Scan a `> ` or `>\n`, or a `>` that ends the file.
+// Scan a `>` with a space, a tab, or a newline after it, or one that ends the file.
 static bool scan_block_quote_marker(Scanner *s, TSLexer *lexer,
                                     bool *ending_newline) {
   if (lexer->lookahead != '>') {
@@ -1231,7 +1231,7 @@ static bool scan_block_quote_marker(Scanner *s, TSLexer *lexer,
   if (lexer->lookahead == '\r') {
     advance(s, lexer);
   }
-  if (lexer->lookahead == ' ') {
+  if (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
     advance(s, lexer);
     return true;
   } else if (lexer->lookahead == '\n') {
@@ -2404,7 +2404,7 @@ static bool scan_rest_is_blank(Scanner *s, TSLexer *lexer) {
 // that the line would begin by itself. Each marker is one that the scans which
 // begin the blocks accept, and a line with none of them is a paragraph.
 //
-// The scan also skips the space after a `>`.
+// The scan also skips the space or the tab after a `>`.
 static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                    LineScan *line) {
   line->closing_colons = 0;
@@ -2421,7 +2421,7 @@ static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
   switch (lexer->lookahead) {
   case '>':
     advance(s, lexer);
-    if (lexer->lookahead == ' ') {
+    if (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
       advance(s, lexer);
       return START_BLOCK_QUOTE;
     }
