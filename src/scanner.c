@@ -1467,12 +1467,13 @@ static bool scan_ordered_list_type(Scanner *s, TSLexer *lexer,
     }
   }
 
-  // Note that we don't check if marker is a valid roman numeral.
-  if (scanned_lower_roman > 0) {
+  // Every letter has to be a roman digit, as in `mix.` and not in `mint.`. Note that
+  // we don't check if marker is a valid roman numeral.
+  if (scanned_lower_roman > 0 && scanned_lower_roman == scanned_lower_alpha) {
     *res = LOWER_ROMAN;
     return true;
   }
-  if (scanned_upper_roman > 0) {
+  if (scanned_upper_roman > 0 && scanned_upper_roman == scanned_upper_alpha) {
     *res = UPPER_ROMAN;
     return true;
   }

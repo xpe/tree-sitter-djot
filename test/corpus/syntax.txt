@@ -5590,6 +5590,60 @@ II) x
       (list_item_content
         (paragraph)))))
 
+===============================================================================
+List: a word that begins with a roman digit is no marker
+===============================================================================
+
+mint. x
+
+mint) x
+
+(mint) x
+
+MINT. x
+
+MINT) x
+
+(MINT) x
+
+mix. x
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (paragraph)
+  (list
+    (list_item
+      (list_marker_lower_roman_period)
+      (list_item_content
+        (paragraph)))))
+
+===============================================================================
+List: a word that begins a later line of an item
+===============================================================================
+- Water the
+mint. Then rest.
+- b
+cold) c
+
+-------------------------------------------------------------------------------
+
+(document
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph)))))
+
 ================================================================================
 List: ordered markers alone on their lines
 ================================================================================
