@@ -1,5 +1,10 @@
 const ELEMENT_PRECEDENCE = 100;
 
+// A marker that begins or ends nothing is a character of the text. Its node has the
+// kind "text", so that an editor can tell it from a mark, whose kind is the marker
+// itself.
+const text = (marker) => alias(marker, "text");
+
 export default grammar({
   name: "djot",
 
@@ -981,78 +986,72 @@ export default grammar({
     _symbol_fallback: ($) =>
       choice(
         // Standalone span markers are required for backtracking.
-        "_",
-        "*",
-        "^",
-        "~",
+        text("_"),
+        text("*"),
+        text("^"),
+        text("~"),
         // Whitespace sensitive
         seq(
-          choice("{_", seq("_", $._non_whitespace_check)),
+          choice(text("{_"), seq(text("_"), $._non_whitespace_check)),
           choice($._emphasis_mark_begin, $._in_fallback),
         ),
         seq(
-          choice("{*", seq("*", $._non_whitespace_check)),
+          choice(text("{*"), seq(text("*"), $._non_whitespace_check)),
           choice($._strong_mark_begin, $._in_fallback),
         ),
         seq(
-          choice("{^", seq("^", $._non_whitespace_check)),
+          choice(text("{^"), seq(text("^"), $._non_whitespace_check)),
           choice($._superscript_mark_begin, $._in_fallback),
         ),
         seq(
-          choice("{~", seq("~", $._non_whitespace_check)),
+          choice(text("{~"), seq(text("~"), $._non_whitespace_check)),
           choice($._subscript_mark_begin, $._in_fallback),
         ),
         // Only bracketed versions
-        seq("{=", choice($._highlighted_mark_begin, $._in_fallback)),
-        seq("{+", choice($._insert_mark_begin, $._in_fallback)),
-        seq("{-", choice($._delete_mark_begin, $._in_fallback)),
+        seq(text("{="), choice($._highlighted_mark_begin, $._in_fallback)),
+        seq(text("{+"), choice($._insert_mark_begin, $._in_fallback)),
+        seq(text("{-"), choice($._delete_mark_begin, $._in_fallback)),
 
         // Bracketed spans
-        seq("[^", $._text_bracket_check),
+        seq(text("[^"), $._text_bracket_check),
         // The label of a reference isn't empty.
-        "[^]",
-        seq("![", choice($._square_bracket_span_mark_begin, $._in_fallback)),
-        // A bracket that begins or ends nothing is a character of the text. Its
-        // node has the kind "text", so that an editor can tell it from a bracket
-        // that is a mark, whose kind is its own character.
+        text("[^]"),
         seq(
-          alias("[", "text"),
+          text("!["),
           choice($._square_bracket_span_mark_begin, $._in_fallback),
         ),
         seq(
-          alias("(", "text"),
-          choice($._parens_span_mark_begin, $._in_fallback),
+          text("["),
+          choice($._square_bracket_span_mark_begin, $._in_fallback),
         ),
+        seq(text("("), choice($._parens_span_mark_begin, $._in_fallback)),
         $._curly_bracket_span_fallback,
-        alias(")", "text"),
-        alias("]", "text"),
-        alias("}", "text"),
-        alias(">", "text"),
+        text(")"),
+        text("]"),
+        text("}"),
+        text(">"),
         // The `]` of brackets in text, or empty ones, which may be a link's text too. A
         // `[` right after them begins the label of a link or nothing, so a `[^` begins
         // no reference there.
         prec.right(
           seq(
-            choice(alias($._square_bracket_span_text_close, "text"), "[]"),
-            optional(seq("[^", $._text_bracket_check)),
+            choice(text($._square_bracket_span_text_close), text("[]")),
+            optional(seq(text("[^"), $._text_bracket_check)),
           ),
         ),
 
         // A `<` that begins no autolink.
-        alias("<", "text"),
+        text("<"),
 
         // Math
-        "$$",
-        "$",
+        text("$$"),
+        text("$"),
       ),
 
     // A `{` in text. It branches from an inline attribute, which may follow any
     // element or a space.
     _curly_bracket_span_fallback: ($) =>
-      seq(
-        alias("{", "text"),
-        choice($._curly_bracket_span_mark_begin, $._in_fallback),
-      ),
+      seq(text("{"), choice($._curly_bracket_span_mark_begin, $._in_fallback)),
 
     // It's a bit faster with repeat1 here.
     _text: ($) => repeat1(choice($._word, /\S/)),

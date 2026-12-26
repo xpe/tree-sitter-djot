@@ -4174,20 +4174,40 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "STRING",
-          "value": "_"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "_"
+          },
+          "named": false,
+          "value": "text"
         },
         {
-          "type": "STRING",
-          "value": "*"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "*"
+          },
+          "named": false,
+          "value": "text"
         },
         {
-          "type": "STRING",
-          "value": "^"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "^"
+          },
+          "named": false,
+          "value": "text"
         },
         {
-          "type": "STRING",
-          "value": "~"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "~"
+          },
+          "named": false,
+          "value": "text"
         },
         {
           "type": "SEQ",
@@ -4196,15 +4216,25 @@
               "type": "CHOICE",
               "members": [
                 {
-                  "type": "STRING",
-                  "value": "{_"
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "{_"
+                  },
+                  "named": false,
+                  "value": "text"
                 },
                 {
                   "type": "SEQ",
                   "members": [
                     {
-                      "type": "STRING",
-                      "value": "_"
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "STRING",
+                        "value": "_"
+                      },
+                      "named": false,
+                      "value": "text"
                     },
                     {
                       "type": "SYMBOL",
@@ -4236,15 +4266,25 @@
               "type": "CHOICE",
               "members": [
                 {
-                  "type": "STRING",
-                  "value": "{*"
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "{*"
+                  },
+                  "named": false,
+                  "value": "text"
                 },
                 {
                   "type": "SEQ",
                   "members": [
                     {
-                      "type": "STRING",
-                      "value": "*"
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "STRING",
+                        "value": "*"
+                      },
+                      "named": false,
+                      "value": "text"
                     },
                     {
                       "type": "SYMBOL",
@@ -4276,15 +4316,25 @@
               "type": "CHOICE",
               "members": [
                 {
-                  "type": "STRING",
-                  "value": "{^"
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "{^"
+                  },
+                  "named": false,
+                  "value": "text"
                 },
                 {
                   "type": "SEQ",
                   "members": [
                     {
-                      "type": "STRING",
-                      "value": "^"
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "STRING",
+                        "value": "^"
+                      },
+                      "named": false,
+                      "value": "text"
                     },
                     {
                       "type": "SYMBOL",
@@ -4316,15 +4366,25 @@
               "type": "CHOICE",
               "members": [
                 {
-                  "type": "STRING",
-                  "value": "{~"
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "{~"
+                  },
+                  "named": false,
+                  "value": "text"
                 },
                 {
                   "type": "SEQ",
                   "members": [
                     {
-                      "type": "STRING",
-                      "value": "~"
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "STRING",
+                        "value": "~"
+                      },
+                      "named": false,
+                      "value": "text"
                     },
                     {
                       "type": "SYMBOL",
@@ -4353,8 +4413,13 @@
           "type": "SEQ",
           "members": [
             {
-              "type": "STRING",
-              "value": "{="
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "{="
+              },
+              "named": false,
+              "value": "text"
             },
             {
               "type": "CHOICE",
@@ -4375,8 +4440,13 @@
           "type": "SEQ",
           "members": [
             {
-              "type": "STRING",
-              "value": "{+"
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "{+"
+              },
+              "named": false,
+              "value": "text"
             },
             {
               "type": "CHOICE",
@@ -4397,8 +4467,13 @@
           "type": "SEQ",
           "members": [
             {
-              "type": "STRING",
-              "value": "{-"
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "{-"
+              },
+              "named": false,
+              "value": "text"
             },
             {
               "type": "CHOICE",
@@ -4419,8 +4494,13 @@
           "type": "SEQ",
           "members": [
             {
-              "type": "STRING",
-              "value": "[^"
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "[^"
+              },
+              "named": false,
+              "value": "text"
             },
             {
               "type": "SYMBOL",
@@ -4429,15 +4509,25 @@
           ]
         },
         {
-          "type": "STRING",
-          "value": "[^]"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "[^]"
+          },
+          "named": false,
+          "value": "text"
         },
         {
           "type": "SEQ",
           "members": [
             {
-              "type": "STRING",
-              "value": "!["
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "!["
+              },
+              "named": false,
+              "value": "text"
             },
             {
               "type": "CHOICE",
@@ -4567,8 +4657,13 @@
                     "value": "text"
                   },
                   {
-                    "type": "STRING",
-                    "value": "[]"
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "STRING",
+                      "value": "[]"
+                    },
+                    "named": false,
+                    "value": "text"
                   }
                 ]
               },
@@ -4579,8 +4674,13 @@
                     "type": "SEQ",
                     "members": [
                       {
-                        "type": "STRING",
-                        "value": "[^"
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "STRING",
+                          "value": "[^"
+                        },
+                        "named": false,
+                        "value": "text"
                       },
                       {
                         "type": "SYMBOL",
@@ -4606,12 +4706,22 @@
           "value": "text"
         },
         {
-          "type": "STRING",
-          "value": "$$"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "$$"
+          },
+          "named": false,
+          "value": "text"
         },
         {
-          "type": "STRING",
-          "value": "$"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "$"
+          },
+          "named": false,
+          "value": "text"
         }
       ]
     },
