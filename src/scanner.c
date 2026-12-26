@@ -1310,8 +1310,10 @@ static bool parse_block_quote(Scanner *s, TSLexer *lexer,
       advance(s, lexer);
       ending_newline = true;
       lexer->mark_end(lexer);
-    } else if (may_begin_block(s, valid_symbols)) {
-      // The marker takes in the spaces before a block.
+    } else if (may_begin_block(s, valid_symbols) ||
+               (lexer->lookahead == '>' && level < open_block_quotes(s))) {
+      // The marker takes in the spaces before a block, and before the marker of the
+      // next open block quote, as in `>   > b`.
       lexer->mark_end(lexer);
     }
   }

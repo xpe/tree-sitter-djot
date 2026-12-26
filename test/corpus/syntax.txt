@@ -2089,6 +2089,32 @@ Code block: a fence after a block quote marker and spaces closes it
       (paragraph))))
 
 ================================================================================
+Code block: an indented marker of a block quote inside another
+:cst
+================================================================================
+> > ```
+>   > a
+> > ```
+
+--------------------------------------------------------------------------------
+
+0:0 - 3:0   document
+0:0 - 3:0     block_quote
+0:0 - 0:2       block_quote_marker `> `
+0:2 - 3:0       content: content
+0:2 - 3:0         block_quote
+0:2 - 0:4           block_quote_marker `> `
+0:4 - 3:0           content: content
+0:4 - 3:0             code_block
+0:4 - 0:7               code_block_marker_begin `\`\`\``
+1:0 - 2:4               code: code
+1:0 - 1:4                 block_quote_marker `>   `
+1:4 - 1:6                 block_quote_marker `> `
+2:0 - 2:2                 block_quote_marker `> `
+2:2 - 2:4                 block_quote_marker `> `
+2:4 - 2:7               code_block_marker_end `\`\`\``
+
+================================================================================
 Code block: a fence of tildes hides the closing fence of a div
 ================================================================================
 
@@ -10031,6 +10057,44 @@ Paragraph: parentheses over two lines of a block quote
 1:5  - 1:6            "text"
 
 ===============================================================================
+Paragraph: an indented marker of a block quote inside another
+:cst
+===============================================================================
+> > See (one
+>   > two).
+
+> - > a
+>   > b
+
+-------------------------------------------------------------------------------
+
+0:0  - 5:0    document
+0:0  - 2:0      block_quote
+0:0  - 0:2        block_quote_marker `> `
+0:2  - 2:0        content: content
+0:2  - 2:0          block_quote
+0:2  - 0:4            block_quote_marker `> `
+0:4  - 2:0            content: content
+0:4  - 2:0              paragraph
+0:8  - 0:9                "text"
+1:0  - 1:4                block_quote_marker `>   `
+1:4  - 1:6                block_quote_marker `> `
+1:9  - 1:10               "text"
+3:0  - 5:0      block_quote
+3:0  - 3:2        block_quote_marker `> `
+3:2  - 5:0        content: content
+3:2  - 5:0          list
+3:2  - 5:0            list_item
+3:2  - 3:4              marker: list_marker_dash `- `
+3:4  - 5:0              content: list_item_content
+3:4  - 5:0                block_quote
+3:4  - 3:6                  block_quote_marker `> `
+3:6  - 5:0                  content: content
+3:6  - 5:0                    paragraph
+4:0  - 4:4                      block_quote_marker `>   `
+4:4  - 4:6                      block_quote_marker `> `
+
+===============================================================================
 Verbatim: the markers of a block quote in its content
 :cst
 ===============================================================================
@@ -10195,6 +10259,38 @@ Emphasis: the markers of a block quote in its content
 2:5 - 2:6           "text"
 3:0 - 3:2           block_quote_marker `> `
 3:2 - 3:3           "text"
+
+===============================================================================
+Emphasis: an indented marker of a block quote inside another
+:cst
+===============================================================================
+> > _a `b
+>   > c`
+>   > d_
+
+-------------------------------------------------------------------------------
+
+0:0 - 3:0   document
+0:0 - 3:0     block_quote
+0:0 - 0:2       block_quote_marker `> `
+0:2 - 3:0       content: content
+0:2 - 3:0         block_quote
+0:2 - 0:4           block_quote_marker `> `
+0:4 - 3:0           content: content
+0:4 - 3:0             paragraph
+0:4 - 2:8               emphasis
+0:4 - 0:5                 begin_marker: emphasis_begin
+0:4 - 0:5                   "_"
+0:5 - 2:7                 content: content
+0:7 - 1:8                   verbatim
+0:7 - 0:8                     begin_marker: verbatim_marker_begin `\``
+0:8 - 1:7                     content: content
+1:0 - 1:4                       block_quote_marker `>   `
+1:4 - 1:6                       block_quote_marker `> `
+1:7 - 1:8                     end_marker: verbatim_marker_end `\``
+2:0 - 2:4                   block_quote_marker `>   `
+2:4 - 2:6                   block_quote_marker `> `
+2:7 - 2:8                 end_marker: emphasis_end `_`
 
 ===============================================================================
 Link: the markers of a block quote in its text and its url
