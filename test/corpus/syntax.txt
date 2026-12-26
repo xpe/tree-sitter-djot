@@ -10028,6 +10028,300 @@ Paragraph: parentheses over two lines of a block quote
 1:5  - 1:6            "text"
 
 ===============================================================================
+Verbatim: the markers of a block quote in its content
+:cst
+===============================================================================
+> See `Map<K,
+> V>` and ``a
+>  ` b`` and $`c
+d
+> e` and `f
+> `{=g}
+
+-------------------------------------------------------------------------------
+
+0:0  - 6:0    document
+0:0  - 6:0      block_quote
+0:0  - 0:2        block_quote_marker `> `
+0:2  - 6:0        content: content
+0:2  - 6:0          paragraph
+0:6  - 1:5            verbatim
+0:6  - 0:7              begin_marker: verbatim_marker_begin `\``
+0:7  - 1:4              content: content
+1:0  - 1:2                block_quote_marker `> `
+1:4  - 1:5              end_marker: verbatim_marker_end `\``
+1:10 - 2:8            verbatim
+1:10 - 1:12             begin_marker: verbatim_marker_begin `\`\``
+1:12 - 2:6              content: content
+2:0  - 2:2                block_quote_marker `> `
+2:6  - 2:8              end_marker: verbatim_marker_end `\`\``
+2:13 - 4:4            math
+2:13 - 2:14             math_marker: math_marker `$`
+2:14 - 2:15             begin_marker: math_marker_begin `\``
+2:15 - 4:3              content: content
+4:0  - 4:2                block_quote_marker `> `
+4:3  - 4:4              end_marker: math_marker_end `\``
+4:9  - 5:7            raw_inline
+4:9  - 4:10             begin_marker: raw_inline_marker_begin `\``
+4:10 - 5:2              content: content
+5:0  - 5:2                block_quote_marker `> `
+5:2  - 5:3              end_marker: raw_inline_marker_end `\``
+5:3  - 5:7              attribute: raw_inline_attribute
+5:3  - 5:5                "{="
+5:5  - 5:6                language: language `g`
+5:6  - 5:7                "}"
+
+===============================================================================
+Verbatim: backticks after a marker of a block quote
+:cst
+===============================================================================
+> `a
+> `` b`
+>
+> ``c
+> `` d
+
+-------------------------------------------------------------------------------
+
+0:0 - 5:0   document
+0:0 - 5:0     block_quote
+0:0 - 0:2       block_quote_marker `> `
+0:2 - 5:0       content: content
+0:2 - 2:0         paragraph
+0:2 - 1:7           verbatim
+0:2 - 0:3             begin_marker: verbatim_marker_begin `\``
+0:3 - 1:6             content: content
+1:0 - 1:2               block_quote_marker `> `
+1:6 - 1:7             end_marker: verbatim_marker_end `\``
+2:0 - 3:0         block_quote_marker
+2:0 - 2:2           `>\n`
+3:0 - 3:2         block_quote_marker `> `
+3:2 - 5:0         paragraph
+3:2 - 4:4           verbatim
+3:2 - 3:4             begin_marker: verbatim_marker_begin `\`\``
+3:4 - 4:2             content: content
+4:0 - 4:2               block_quote_marker `> `
+4:2 - 4:4             end_marker: verbatim_marker_end `\`\``
+
+===============================================================================
+Verbatim: a line of nested block quotes with fewer markers
+:cst
+===============================================================================
+> > `a
+> > b
+> >c
+> > > d
+>e
+> f`
+
+-------------------------------------------------------------------------------
+
+0:0 - 6:0   document
+0:0 - 6:0     block_quote
+0:0 - 0:2       block_quote_marker `> `
+0:2 - 6:0       content: content
+0:2 - 6:0         block_quote
+0:2 - 0:4           block_quote_marker `> `
+0:4 - 6:0           content: content
+0:4 - 6:0             paragraph
+0:4 - 5:4               verbatim
+0:4 - 0:5                 begin_marker: verbatim_marker_begin `\``
+0:5 - 5:3                 content: content
+1:0 - 1:2                   block_quote_marker `> `
+1:2 - 1:4                   block_quote_marker `> `
+2:0 - 2:2                   block_quote_marker `> `
+3:0 - 3:2                   block_quote_marker `> `
+3:2 - 3:4                   block_quote_marker `> `
+5:0 - 5:2                   block_quote_marker `> `
+5:3 - 5:4                 end_marker: verbatim_marker_end `\``
+
+===============================================================================
+Verbatim: an indented marker of a block quote
+:cst
+===============================================================================
+- > `a
+  > b`
+
+-------------------------------------------------------------------------------
+
+0:0 - 2:0   document
+0:0 - 2:0     list
+0:0 - 2:0       list_item
+0:0 - 0:2         marker: list_marker_dash `- `
+0:2 - 2:0         content: list_item_content
+0:2 - 2:0           block_quote
+0:2 - 0:4             block_quote_marker `> `
+0:4 - 2:0             content: content
+0:4 - 2:0               paragraph
+0:4 - 1:6                 verbatim
+0:4 - 0:5                   begin_marker: verbatim_marker_begin `\``
+0:5 - 1:5                   content: content
+1:0 - 1:4                     block_quote_marker `  > `
+1:5 - 1:6                   end_marker: verbatim_marker_end `\``
+
+===============================================================================
+Emphasis: the markers of a block quote in its content
+:cst
+===============================================================================
+> _a <b
+> c>_ {*d
+> *} *e
+> * f
+
+-------------------------------------------------------------------------------
+
+0:0 - 4:0   document
+0:0 - 4:0     block_quote
+0:0 - 0:2       block_quote_marker `> `
+0:2 - 4:0       content: content
+0:2 - 4:0         paragraph
+0:2 - 1:5           emphasis
+0:2 - 0:3             begin_marker: emphasis_begin
+0:2 - 0:3               "_"
+0:3 - 1:4             content: content
+0:5 - 0:6               "text"
+1:0 - 1:2               block_quote_marker `> `
+1:3 - 1:4               "text"
+1:4 - 1:5             end_marker: emphasis_end `_`
+1:6 - 2:4           strong
+1:6 - 1:8             begin_marker: strong_begin
+1:6 - 1:8               "{*"
+1:8 - 2:2             content: content
+2:0 - 2:2               block_quote_marker `> `
+2:2 - 2:4             end_marker: strong_end `*}`
+2:5 - 2:6           "text"
+3:0 - 3:2           block_quote_marker `> `
+3:2 - 3:3           "text"
+
+===============================================================================
+Link: the markers of a block quote in its text and its url
+:cst
+===============================================================================
+> [a <b
+> c>](u<d
+> e>) ![f
+> g](h)
+
+-------------------------------------------------------------------------------
+
+0:0 - 4:0   document
+0:0 - 4:0     block_quote
+0:0 - 0:2       block_quote_marker `> `
+0:2 - 4:0       content: content
+0:2 - 4:0         paragraph
+0:2 - 2:5           inline_link
+0:2 - 1:5             text: link_text
+0:2 - 0:3               "["
+0:5 - 0:6               "text"
+1:0 - 1:2               block_quote_marker `> `
+1:3 - 1:4               "text"
+1:4 - 1:5               "]"
+1:5 - 2:5             destination: inline_link_destination
+1:5 - 1:6               "("
+2:0 - 2:2               block_quote_marker `> `
+2:4 - 2:5               ")"
+2:6 - 3:7           inline_image
+2:6 - 3:4             description: image_description
+2:6 - 2:8               "!["
+3:0 - 3:2               block_quote_marker `> `
+3:3 - 3:4               "]"
+3:4 - 3:7             destination: inline_link_destination
+3:4 - 3:5               "("
+3:6 - 3:7               ")"
+
+===============================================================================
+Inline attribute: the markers of a block quote in a value and a comment
+:cst
+===============================================================================
+> [a]{k="<b
+> c>
+> "} d {% e
+> f %} g
+
+-------------------------------------------------------------------------------
+
+0:0  - 4:0    document
+0:0  - 4:0      block_quote
+0:0  - 0:2        block_quote_marker `> `
+0:2  - 4:0        content: content
+0:2  - 4:0          paragraph
+0:2  - 2:4            span
+0:2  - 0:3              "["
+0:3  - 0:4              content: content `a`
+0:4  - 0:5              "]"
+0:5  - 2:4              attribute: inline_attribute
+0:5  - 0:6                "{"
+0:6  - 2:3                args
+0:6  - 2:3                  key_value
+0:6  - 0:7                    key: key `k`
+0:7  - 0:8                    "="
+0:8  - 2:3                    value: value
+0:8  - 0:9                      "\""
+1:0  - 1:2                      block_quote_marker `> `
+2:0  - 2:2                      block_quote_marker `> `
+2:2  - 2:3                      "\""
+2:3  - 2:4                "}"
+2:7  - 3:6            inline_comment
+2:7  - 2:8              "{"
+2:8  - 2:9              "%"
+2:9  - 3:4              content: content
+3:0  - 3:2                block_quote_marker `> `
+3:4  - 3:5              "%"
+3:5  - 3:6              "}"
+
+===============================================================================
+Inline attribute: right after the marker of a block quote in an element
+:cst
+===============================================================================
+> *a
+> {.b} c* _d
+> {% e %} f_ [g
+> {h} i](u)
+
+-------------------------------------------------------------------------------
+
+0:0  - 4:0    document
+0:0  - 4:0      block_quote
+0:0  - 0:2        block_quote_marker `> `
+0:2  - 4:0        content: content
+0:2  - 4:0          paragraph
+0:2  - 1:9            strong
+0:2  - 0:3              begin_marker: strong_begin
+0:2  - 0:3                "*"
+0:3  - 1:8              content: content
+1:0  - 1:2                block_quote_marker `> `
+1:2  - 1:6                attribute: inline_attribute
+1:2  - 1:3                  "{"
+1:3  - 1:5                  args
+1:3  - 1:5                    class
+1:3  - 1:4                      "."
+1:4  - 1:5                      "class"
+1:5  - 1:6                  "}"
+1:8  - 1:9              end_marker: strong_end `*`
+1:10 - 2:12           emphasis
+1:10 - 1:11             begin_marker: emphasis_begin
+1:10 - 1:11               "_"
+1:11 - 2:11             content: content
+2:0  - 2:2                block_quote_marker `> `
+2:2  - 2:9                inline_comment
+2:2  - 2:3                  "{"
+2:3  - 2:4                  "%"
+2:4  - 2:7                  content: content ` e `
+2:7  - 2:8                  "%"
+2:8  - 2:9                  "}"
+2:11 - 2:12             end_marker: emphasis_end `_`
+2:13 - 3:11           inline_link
+2:13 - 3:8              text: link_text
+2:13 - 2:14               "["
+3:0  - 3:2                block_quote_marker `> `
+3:2  - 3:3                "text"
+3:4  - 3:5                "text"
+3:7  - 3:8                "]"
+3:8  - 3:11             destination: inline_link_destination
+3:8  - 3:9                "("
+3:10 - 3:11               ")"
+
+===============================================================================
 Paragraph: parentheses around and after a link
 :cst
 ===============================================================================

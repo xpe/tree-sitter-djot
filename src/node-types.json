@@ -913,6 +913,10 @@
           "named": true
         },
         {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
           "type": "collapsed_reference_image",
           "named": true
         },
@@ -1101,7 +1105,17 @@
   {
     "type": "inline_link_destination",
     "named": true,
-    "fields": {}
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        }
+      ]
+    }
   },
   {
     "type": "insert",
@@ -1215,6 +1229,10 @@
         },
         {
           "type": "backslash_escape",
+          "named": true
+        },
+        {
+          "type": "block_quote_marker",
           "named": true
         },
         {
@@ -1381,6 +1399,10 @@
         },
         {
           "type": "backslash_escape",
+          "named": true
+        },
+        {
+          "type": "block_quote_marker",
           "named": true
         },
         {
@@ -2351,6 +2373,10 @@
           "named": true
         },
         {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
           "type": "collapsed_reference_image",
           "named": true
         },
@@ -2645,7 +2671,17 @@
   {
     "type": "value",
     "named": true,
-    "fields": {}
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        }
+      ]
+    }
   },
   {
     "type": "verbatim",

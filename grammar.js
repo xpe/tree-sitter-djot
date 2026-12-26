@@ -484,8 +484,8 @@ export default grammar({
           // A quoted value of an inline attribute may go on over several lines.
           optional(
             seq(
-              $._newline_inline,
-              repeat(seq($._value_line, $._newline_inline)),
+              $._value_newline,
+              repeat(seq($._value_line, $._value_newline)),
               optional($._value_line),
             ),
           ),
@@ -496,6 +496,7 @@ export default grammar({
     // A backslash escapes a character on the first line of a value alone.
     _value_first_line: (_) => /([^"\\\r\n]|\\[^\r\n]?)+/,
     _value_line: (_) => /[^"\r\n]+/,
+    _value_newline: ($) => choice($._newline_inline, $._quoted_line_begin),
     _attribute_name: (_) => /[\w:-]+/,
 
     // Paragraphs are a bit special parsing wise as it's the "fallback"
@@ -526,6 +527,9 @@ export default grammar({
         // Last newline can be of the normal variant to signal the end of the paragraph.
         $._eof_or_newline,
       ),
+    // In a block quote, a later line of a paragraph begins with the markers of the
+    // quote. They're no part of the text, also where the line is inside an element.
+    _quoted_line_begin: ($) => seq($._newline_inline, $._block_quote_prefix),
 
     _whitespace: (_) => token.immediate(/[ \t]*/),
     _whitespace1: (_) => token.immediate(/[ \t]+/),
@@ -551,6 +555,9 @@ export default grammar({
           $.span,
           // Parse standalone attributes (`text {.c}`) too.
           $._standalone_inline_attribute,
+          // As an element, and not beside `_newline_inline` in `_inline`, because a
+          // marker such as `*}` may come right after it.
+          $._quoted_line_begin,
           // A `{` right after an element belongs to it, so prefer that to a new
           // element that begins with the `{`.
           prec.right(
@@ -836,12 +843,13 @@ export default grammar({
     _bracketed_text_begin: (_) => "[",
 
     // The `{` after the space may also be text, as in `a {b} c`. Prefer to take
-    // the space and the `{` together here to a space on its own.
+    // the space and the `{` together here to a space on its own. The marker of a
+    // block quote has the space in it.
     _standalone_inline_attribute: ($) =>
       prec(
         1,
         seq(
-          $._whitespace1,
+          choice($._whitespace1, $._quoted_line_begin),
           choice(
             seq(
               prec.dynamic(
@@ -914,7 +922,9 @@ export default grammar({
       seq($._parens_span_begin, $._parens_span_mark_begin),
     _inline_link_url: ($) =>
       // Can escape `)`, but shouldn't capture it.
-      repeat1(choice(/([^\)\n]|\\\))+/, $._newline_inline)),
+      repeat1(
+        choice(/([^\)\n]|\\\))+/, $._newline_inline, $._quoted_line_begin),
+      ),
     _parens_span_begin: (_) => "(",
 
     _comment: ($) =>
@@ -922,13 +932,22 @@ export default grammar({
         "%",
         field(
           "content",
-          alias(repeat(choice(/[^%}\n]/, $._comment_newline)), $.content),
+          alias(
+            repeat(
+              choice(
+                /[^%}\n]/,
+                seq($._comment_newline, optional($._block_quote_prefix)),
+              ),
+            ),
+            $.content,
+          ),
         ),
         choice(alias($._comment_end_marker, "%"), $._comment_close),
       ),
 
     // The space before a comment isn't part of it, so its node begins at the `{`.
-    _standalone_inline_comment: ($) => seq($._whitespace1, $.inline_comment),
+    _standalone_inline_comment: ($) =>
+      seq(choice($._whitespace1, $._quoted_line_begin), $.inline_comment),
     inline_comment: ($) =>
       seq(
         alias($._inline_comment_begin, "{"),
@@ -971,8 +990,15 @@ export default grammar({
         field("content", alias($._verbatim_text, $.content)),
         field("end_marker", alias($._verbatim_end, $.verbatim_marker_end)),
       ),
-    // The scanner emits a token for each line of the content.
-    _verbatim_text: ($) => repeat1($._verbatim_content),
+    // The scanner emits a token for each line of the content. In a block quote, it ends
+    // one at the newline, and the markers of the quote come before the next one.
+    _verbatim_text: ($) =>
+      repeat1(
+        choice(
+          $._verbatim_content,
+          alias($._block_quote_continuation, $.block_quote_marker),
+        ),
+      ),
 
     // These exists to explicit trigger an LR collision with existing
     // prefixes. A collision isn't detected with a string and the

@@ -2175,7 +2175,7 @@
                   "members": [
                     {
                       "type": "SYMBOL",
-                      "name": "_newline_inline"
+                      "name": "_value_newline"
                     },
                     {
                       "type": "REPEAT",
@@ -2188,7 +2188,7 @@
                           },
                           {
                             "type": "SYMBOL",
-                            "name": "_newline_inline"
+                            "name": "_value_newline"
                           }
                         ]
                       }
@@ -2231,6 +2231,19 @@
     "_value_line": {
       "type": "PATTERN",
       "value": "[^\"\\r\\n]+"
+    },
+    "_value_newline": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_newline_inline"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_quoted_line_begin"
+        }
+      ]
     },
     "_attribute_name": {
       "type": "PATTERN",
@@ -2301,6 +2314,19 @@
         {
           "type": "SYMBOL",
           "name": "_eof_or_newline"
+        }
+      ]
+    },
+    "_quoted_line_begin": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_newline_inline"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_block_quote_prefix"
         }
       ]
     },
@@ -2388,6 +2414,10 @@
           {
             "type": "SYMBOL",
             "name": "_standalone_inline_attribute"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_quoted_line_begin"
           },
           {
             "type": "PREC_RIGHT",
@@ -3587,8 +3617,17 @@
         "type": "SEQ",
         "members": [
           {
-            "type": "SYMBOL",
-            "name": "_whitespace1"
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_whitespace1"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_quoted_line_begin"
+              }
+            ]
           },
           {
             "type": "CHOICE",
@@ -3843,6 +3882,10 @@
           {
             "type": "SYMBOL",
             "name": "_newline_inline"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_quoted_line_begin"
           }
         ]
       }
@@ -3873,8 +3916,25 @@
                     "value": "[^%}\\n]"
                   },
                   {
-                    "type": "SYMBOL",
-                    "name": "_comment_newline"
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_comment_newline"
+                      },
+                      {
+                        "type": "CHOICE",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "_block_quote_prefix"
+                          },
+                          {
+                            "type": "BLANK"
+                          }
+                        ]
+                      }
+                    ]
                   }
                 ]
               }
@@ -3907,8 +3967,17 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "SYMBOL",
-          "name": "_whitespace1"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_whitespace1"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_quoted_line_begin"
+            }
+          ]
         },
         {
           "type": "SYMBOL",
@@ -4166,8 +4235,22 @@
     "_verbatim_text": {
       "type": "REPEAT1",
       "content": {
-        "type": "SYMBOL",
-        "name": "_verbatim_content"
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_verbatim_content"
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_block_quote_continuation"
+            },
+            "named": true,
+            "value": "block_quote_marker"
+          }
+        ]
       }
     },
     "_symbol_fallback": {

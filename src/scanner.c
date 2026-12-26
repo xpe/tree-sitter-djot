@@ -447,6 +447,10 @@ static size_t count_blocks_taking_line(Scanner *s, TSLexer *lexer, size_t count,
 static bool mark_span_begin(Scanner *s, TSLexer *lexer,
                             const bool *valid_symbols, InlineType inline_type,
                             TokenType token);
+static bool parse_block_quote(Scanner *s, TSLexer *lexer,
+                              const bool *valid_symbols);
+static bool scan_block_quote_marker(Scanner *s, TSLexer *lexer,
+                                    bool *ending_newline);
 static BlockStart scan_block_start(Scanner *s, TSLexer *lexer, uint8_t indent,
                                    LineScan *line);
 static bool scan_next_line(Scanner *s, TSLexer *lexer);
@@ -1014,13 +1018,36 @@ static bool parse_item_continuation(TSLexer *lexer, const bool *valid_symbols) {
   return true;
 }
 
-// Parse the content of a verbatim up to the end of a line, or up to the
-// backticks that end it. The next line is a token of its own, which begins with
-// the newline.
+// Pass the rest of a line of a verbatim, up to its end or up to the backticks that
+// end the verbatim, as the end of a token of its content.
 //
-// Each token looks at the line below it. If the paragraph doesn't go on there,
+// Each such token looks at the line below it. If the paragraph doesn't go on there,
 // the verbatim ends with it, without backticks. A longer token would have to
 // end where the lexer was before a look at a line, and the lexer can't go back.
+static bool parse_verbatim_line(Scanner *s, TSLexer *lexer, Inline *verbatim) {
+  lexer->result_symbol = VERBATIM_CONTENT;
+  while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
+    if (lexer->lookahead == '`') {
+      if (consume_chars(s, lexer, '`') == verbatim->data) {
+        return true;
+      }
+    } else {
+      advance(s, lexer);
+    }
+    lexer->mark_end(lexer);
+  }
+  advance(s, lexer);
+  if (!paragraph_goes_on(s, lexer)) {
+    verbatim->data = VERBATIM_ENDS_WITH_PARAGRAPH;
+  }
+  return true;
+}
+
+// Parse the content of a verbatim. Each line is a token, and the next one begins
+// with the newline.
+//
+// In a block quote, the newline is a token by itself where the next line has a
+// marker of the quote. The markers come next, and then the content of the line.
 static bool parse_verbatim_content(Scanner *s, TSLexer *lexer,
                                    const bool *valid_symbols) {
   Inline *top = peek_inline(s);
@@ -1034,30 +1061,33 @@ static bool parse_verbatim_content(Scanner *s, TSLexer *lexer,
       lexer->result_symbol = VERBATIM_END;
       return true;
     }
+    if (lexer->lookahead == '>' && valid_symbols[BLOCK_QUOTE_CONTINUATION]) {
+      if (parse_block_quote(s, lexer, valid_symbols)) {
+        return true;
+      }
+      // The scan above may have passed a `>` that is content, as in `>a`.
+      lexer->mark_end(lexer);
+    }
     if (lexer->lookahead == '\n') {
       advance(s, lexer);
       lexer->mark_end(lexer);
+      if (open_block_quotes(s) > 0) {
+        LineStart line_start = line_start_next(lexer);
+        bool ending_newline = false;
+        consume_whitespace(s, lexer);
+        if (scan_block_quote_marker(s, lexer, &ending_newline)) {
+          set_line_start(s, line_start);
+          lexer->result_symbol = VERBATIM_CONTENT;
+          return true;
+        }
+        // What the scan has passed is content of a line without a marker.
+        lexer->mark_end(lexer);
+      }
       // For backticks that begin the line and end the verbatim.
       set_line_start(s, LINE_BEGINS_WITH_TEXT);
     }
   }
-  lexer->result_symbol = VERBATIM_CONTENT;
-
-  while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
-    if (lexer->lookahead == '`') {
-      if (consume_chars(s, lexer, '`') == top->data) {
-        return true;
-      }
-    } else {
-      advance(s, lexer);
-    }
-    lexer->mark_end(lexer);
-  }
-  advance(s, lexer);
-  if (!paragraph_goes_on(s, lexer)) {
-    top->data = VERBATIM_ENDS_WITH_PARAGRAPH;
-  }
-  return true;
+  return parse_verbatim_line(s, lexer, top);
 }
 
 static bool is_code_block(const Block *block) {
@@ -1170,6 +1200,11 @@ static bool parse_code_block_begin_or_verbatim(Scanner *s, TSLexer *lexer,
   }
   Inline *top = peek_inline(s);
   if (valid_symbols[VERBATIM_END] && top && top->type == VERBATIM) {
+    // Right after the marker of a block quote, there may be other backticks than those
+    // that end the verbatim. They're content.
+    if (length != top->data) {
+      return parse_verbatim_line(s, lexer, top);
+    }
     remove_inline(s);
     lexer->result_symbol =
         scan_raw_format(s, lexer) ? RAW_INLINE_END : VERBATIM_END;
@@ -3032,7 +3067,7 @@ static bool scan_span_end_marker(Scanner *s, TSLexer *lexer, InlineType type) {
 
 // Scan ahead past the end of a line. Does the paragraph go on at the next one?
 // The scan then reads that line from its start, with the markers of block
-// quotes, which are text inside an element.
+// quotes. It passes over them as over text, since they begin and end no element.
 static bool scan_next_line(Scanner *s, TSLexer *lexer) {
   advance(s, lexer);
   uint32_t line_start = keep_line(&s->ahead);
@@ -3655,7 +3690,8 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
 }
 
 // Parse a span ending token, either `_` or `_}`.
-static bool parse_span_end(Scanner *s, TSLexer *lexer, InlineType element,
+static bool parse_span_end(Scanner *s, TSLexer *lexer,
+                           const bool *valid_symbols, InlineType element,
                            TokenType token) {
   // if (!scan_span_end_element(s, lexer, element)) {
   //   return false;
@@ -3676,6 +3712,12 @@ static bool parse_span_end(Scanner *s, TSLexer *lexer, InlineType element,
   // If we've chosen any fallback symbols inside the span then we
   // should not accept the span.
   if (top->data > 0 && top->data != SPAN_IS_DECIDED) {
+    return false;
+  }
+  // Right after the marker of a block quote, whose space ends no element, as the space
+  // of a ` _` doesn't.
+  if (valid_symbols[BLOCK_QUOTE_CONTINUATION] &&
+      inline_span_type(top->type) == SpanSingleNoWhitespace) {
     return false;
   }
 
@@ -3709,7 +3751,7 @@ static bool parse_span(Scanner *s, TSLexer *lexer, const bool *valid_symbols,
     }
   }
   if (valid_symbols[end_token] &&
-      parse_span_end(s, lexer, element, end_token)) {
+      parse_span_end(s, lexer, valid_symbols, element, end_token)) {
     return true;
   }
   if (valid_symbols[begin_token] &&
