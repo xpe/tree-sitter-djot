@@ -113,6 +113,7 @@ typedef enum {
   BRACKETED_TEXT_OPEN_CHECK,
   SPAN_OPEN_CHECK,
   ATTRIBUTE_OPEN_CHECK,
+  LINE_START_CHECK,
   SQUARE_BRACKET_SPAN_TEXT_CLOSE,
   AUTOLINK_BEGIN,
   REFERENCE_LABEL,
@@ -3512,6 +3513,23 @@ static bool parse_attribute_open_check(Scanner *s, TSLexer *lexer) {
   return true;
 }
 
+// Zero-width token before a `{` that begins the text of a line. An attribute or a
+// comment may follow it, as either may follow a space.
+static bool parse_line_start_check(Scanner *s, TSLexer *lexer) {
+  // Not after the line's indentation, which is such a space.
+  if (s->advanced > 0 || (s->state & STATE_CONSUMED_INDENT_AT_SCAN_START)) {
+    return false;
+  }
+  advance(s, lexer);
+  // The `{` may also be part of another token, such as `{_` or `{"`.
+  if (is_span_marker(lexer->lookahead) || lexer->lookahead == '"' ||
+      lexer->lookahead == '\'') {
+    return false;
+  }
+  lexer->result_symbol = LINE_START_CHECK;
+  return true;
+}
+
 // Consume a `]` in text that belongs to a `[` in text: that of the open
 // `BRACKET_PAIR`, or one that the open `SQUARE_BRACKET_SPAN` has counted.
 // Exists separately from `parse_span_end` because state mutations on
@@ -3636,11 +3654,19 @@ static bool mark_span_begin(Scanner *s, TSLexer *lexer,
       break;
     }
   }
-  // A `{` in text begins an attribute only if a whole one follows.
-  AttributeScan attribute;
-  if (inline_type == CURLY_BRACKET_SPAN && valid_symbols[IN_FALLBACK] &&
-      !scan_attribute(s, look_ahead(s, lexer), NULL, &attribute)) {
-    token = IN_FALLBACK;
+  // A `{` in text begins an attribute only if a whole one follows, and then it always
+  // does. But the scan at the `[` of a link or a span has read an attribute as text. So
+  // in brackets, the parser follows both readings.
+  if (inline_type == CURLY_BRACKET_SPAN && valid_symbols[IN_FALLBACK]) {
+    AttributeScan attribute;
+    if (!scan_attribute(s, look_ahead(s, lexer), NULL, &attribute)) {
+      token = IN_FALLBACK;
+    } else if (valid_symbols[SPAN_OPEN_CHECK] &&
+               !find_inline(s, SQUARE_BRACKET_SPAN) &&
+               !find_inline(s, PARENS_SPAN)) {
+      lexer->result_symbol = SPAN_OPEN_CHECK;
+      return true;
+    }
   }
   s->state &= ~STATE_AFTER_NON_WHITESPACE_CHECK;
   // If IN_FALLBACK is valid then it means we're processing the
@@ -4035,6 +4061,9 @@ bool tree_sitter_djot_external_scanner_scan(void *payload, TSLexer *lexer,
     if (valid_symbols[ATTRIBUTE_OPEN_CHECK]) {
       return parse_attribute_open_check(s, lexer);
     }
+    if (valid_symbols[LINE_START_CHECK]) {
+      return parse_line_start_check(s, lexer);
+    }
     begin = s->advanced;
     if (parse_open_curly_bracket(s, lexer, valid_symbols)) {
       return true;
@@ -4427,6 +4456,8 @@ static char *token_type_s(TokenType t) {
     return "SPAN_OPEN_CHECK";
   case ATTRIBUTE_OPEN_CHECK:
     return "ATTRIBUTE_OPEN_CHECK";
+  case LINE_START_CHECK:
+    return "LINE_START_CHECK";
   case SQUARE_BRACKET_SPAN_TEXT_CLOSE:
     return "SQUARE_BRACKET_SPAN_TEXT_CLOSE";
   case AUTOLINK_BEGIN:

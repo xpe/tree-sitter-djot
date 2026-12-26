@@ -9617,7 +9617,10 @@ Paragraph: text without indentation continues the list item
     (list_item
       (list_marker_dash)
       (list_item_content
-        (paragraph)))
+        (paragraph
+          (inline_attribute
+            (args
+              (class))))))
     (list_item
       (list_marker_dash)
       (list_item_content
@@ -10320,6 +10323,119 @@ Inline attribute: right after the marker of a block quote in an element
 3:8  - 3:11             destination: inline_link_destination
 3:8  - 3:9                "("
 3:10 - 3:11               ")"
+
+===============================================================================
+Inline attribute: at the start of a later line
+===============================================================================
+a
+{.b} c *d
+{% e %}{.f}
+{} g* \
+{h} i
+{.j
+
+- k
+{l="m
+n"}{.o} p
+
+-------------------------------------------------------------------------------
+
+(document
+  (paragraph
+    (inline_attribute
+      (args
+        (class)))
+    (strong
+      (strong_begin)
+      (content
+        (inline_comment
+          (content))
+        (inline_attribute
+          (args
+            (class)))
+        (inline_attribute))
+      (strong_end))
+    (hard_line_break))
+  (list
+    (list_item
+      (list_marker_dash)
+      (list_item_content
+        (paragraph
+          (inline_attribute
+            (args
+              (key_value
+                (key)
+                (value))))
+          (inline_attribute
+            (args
+              (class))))))))
+
+===============================================================================
+Inline attribute: at the start of a line of a heading, a quote, and a caption
+===============================================================================
+# {.a} b
+{.c} d
+# {% e %} f
+
+> # g
+> {.h} i
+
+> j
+> {.k} l
+{% m %} n
+
+| o |
+^ p
+{.q} r
+
+-------------------------------------------------------------------------------
+
+(document
+  (section
+    (heading
+      (marker)
+      (content
+        (inline_attribute
+          (args
+            (class)))
+        (marker)
+        (inline_attribute
+          (args
+            (class)))
+        (marker)
+        (inline_comment
+          (content))))
+    (section_content
+      (block_quote
+        (block_quote_marker)
+        (content
+          (heading
+            (marker)
+            (content
+              (block_quote_marker)
+              (marker)
+              (inline_attribute
+                (args
+                  (class)))))))
+      (block_quote
+        (block_quote_marker)
+        (content
+          (paragraph
+            (block_quote_marker)
+            (inline_attribute
+              (args
+                (class)))
+            (inline_comment
+              (content)))))
+      (table
+        (table_row
+          (table_cell))
+        (table_caption
+          (marker)
+          (content
+            (inline_attribute
+              (args
+                (class)))))))))
 
 ===============================================================================
 Paragraph: parentheses around and after a link

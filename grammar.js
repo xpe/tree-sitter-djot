@@ -5,6 +5,14 @@ const ELEMENT_PRECEDENCE = 100;
 // itself.
 const text = (marker) => alias(marker, "text");
 
+// A line of a heading, which may be empty after the heading's marker.
+const heading_line = ($) =>
+  choice(
+    $._inline_line,
+    $._eof_or_newline,
+    seq($._line_attribute, choice($._inline_line, $._eof_or_newline)),
+  );
+
 export default grammar({
   name: "djot",
 
@@ -72,13 +80,12 @@ export default grammar({
       ),
     _heading_content: ($) =>
       seq(
-        // Each line may be empty after its marker, and the next one continues it.
-        choice($._inline_line, $._eof_or_newline),
+        heading_line($),
         repeat(
           seq(
             optional($._block_quote_prefix),
             alias($._heading_continuation, $.marker),
-            choice($._inline_line, $._eof_or_newline),
+            heading_line($),
           ),
         ),
       ),
@@ -522,7 +529,11 @@ export default grammar({
       seq(
         $._inline,
         repeat(
-          seq($._newline_inline, optional($._block_quote_prefix), $._inline),
+          seq(
+            $._newline_inline,
+            optional($._block_quote_prefix),
+            choice($._inline, seq($._line_attribute, optional($._inline))),
+          ),
         ),
         // Last newline can be of the normal variant to signal the end of the paragraph.
         $._eof_or_newline,
@@ -557,7 +568,8 @@ export default grammar({
           $._standalone_inline_attribute,
           // As an element, and not beside `_newline_inline` in `_inline`, because a
           // marker such as `*}` may come right after it.
-          $._quoted_line_begin,
+          seq($._quoted_line_begin, optional($._line_attribute)),
+          seq($._newline_inline, $._line_attribute),
           // A `{` right after an element belongs to it, so prefer that to a new
           // element that begins with the `{`.
           prec.right(
@@ -843,13 +855,12 @@ export default grammar({
     _bracketed_text_begin: (_) => "[",
 
     // The `{` after the space may also be text, as in `a {b} c`. Prefer to take
-    // the space and the `{` together here to a space on its own. The marker of a
-    // block quote has the space in it.
+    // the space and the `{` together here to a space on its own.
     _standalone_inline_attribute: ($) =>
       prec(
         1,
         seq(
-          choice($._whitespace1, $._quoted_line_begin),
+          $._whitespace1,
           choice(
             seq(
               prec.dynamic(
@@ -859,6 +870,26 @@ export default grammar({
               optional($._more_inline_attributes),
             ),
             $._curly_bracket_span_fallback,
+          ),
+        ),
+      ),
+
+    // At the start of a later line, no space comes before an attribute or a comment.
+    // The scanner emits a zero-width token there in place of the space.
+    _line_attribute: ($) =>
+      seq(
+        $._line_start_check,
+        choice(
+          $._curly_bracket_span_fallback,
+          seq(
+            choice(
+              prec.dynamic(
+                2 * ELEMENT_PRECEDENCE,
+                field("attribute", $.inline_attribute),
+              ),
+              $.inline_comment,
+            ),
+            optional($._more_inline_attributes),
           ),
         ),
       ),
@@ -878,6 +909,7 @@ export default grammar({
     inline_attribute: ($) =>
       seq(
         $._curly_bracket_span_begin,
+        optional($._span_open_check),
         $._curly_bracket_span_mark_begin,
         alias(
           repeat(
@@ -946,8 +978,7 @@ export default grammar({
       ),
 
     // The space before a comment isn't part of it, so its node begins at the `{`.
-    _standalone_inline_comment: ($) =>
-      seq(choice($._whitespace1, $._quoted_line_begin), $.inline_comment),
+    _standalone_inline_comment: ($) => seq($._whitespace1, $.inline_comment),
     inline_comment: ($) =>
       seq(
         alias($._inline_comment_begin, "{"),
@@ -1295,6 +1326,10 @@ export default grammar({
     // Zero-width gate at the `{` of an attribute that comes after another one, or
     // after empty brackets.
     $._attribute_open_check,
+
+    // Zero-width token before a `{` that begins the text of a line, but not that of a
+    // block, whose attribute it would begin.
+    $._line_start_check,
 
     // Consumes the `]` in a bracketed text and decrements the bracket counter data.
     $._square_bracket_span_text_close,
