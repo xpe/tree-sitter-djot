@@ -2149,39 +2149,72 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "PATTERN",
-          "value": "\"([^\"\\\\\\r\\n]|\\\\[^\\r\\n])*\""
-        },
-        {
           "type": "SEQ",
           "members": [
             {
-              "type": "PATTERN",
-              "value": "\"([^\"\\\\\\r\\n]|\\\\[^\\r\\n])*\\\\?"
+              "type": "STRING",
+              "value": "\""
             },
             {
-              "type": "SYMBOL",
-              "name": "_newline_inline"
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_value_first_line"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
             },
             {
-              "type": "REPEAT",
-              "content": {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "PATTERN",
-                    "value": "[^\"\\r\\n]+"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_newline_inline"
-                  }
-                ]
-              }
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SEQ",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_newline_inline"
+                    },
+                    {
+                      "type": "REPEAT",
+                      "content": {
+                        "type": "SEQ",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "_value_line"
+                          },
+                          {
+                            "type": "SYMBOL",
+                            "name": "_newline_inline"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_value_line"
+                        },
+                        {
+                          "type": "BLANK"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
             },
             {
-              "type": "PATTERN",
-              "value": "[^\"\\r\\n]*\""
+              "type": "STRING",
+              "value": "\""
             }
           ]
         },
@@ -2190,6 +2223,14 @@
           "name": "_attribute_name"
         }
       ]
+    },
+    "_value_first_line": {
+      "type": "PATTERN",
+      "value": "([^\"\\\\\\r\\n]|\\\\[^\\r\\n]?)+"
+    },
+    "_value_line": {
+      "type": "PATTERN",
+      "value": "[^\"\\r\\n]+"
     },
     "_attribute_name": {
       "type": "PATTERN",
@@ -4417,8 +4458,13 @@
           "type": "SEQ",
           "members": [
             {
-              "type": "STRING",
-              "value": "["
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "["
+              },
+              "named": false,
+              "value": "text"
             },
             {
               "type": "CHOICE",
@@ -4439,8 +4485,13 @@
           "type": "SEQ",
           "members": [
             {
-              "type": "STRING",
-              "value": "("
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "("
+              },
+              "named": false,
+              "value": "text"
             },
             {
               "type": "CHOICE",
@@ -4462,20 +4513,40 @@
           "name": "_curly_bracket_span_fallback"
         },
         {
-          "type": "STRING",
-          "value": ")"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": ")"
+          },
+          "named": false,
+          "value": "text"
         },
         {
-          "type": "STRING",
-          "value": "]"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "]"
+          },
+          "named": false,
+          "value": "text"
         },
         {
-          "type": "STRING",
-          "value": "}"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "}"
+          },
+          "named": false,
+          "value": "text"
         },
         {
-          "type": "STRING",
-          "value": ">"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": ">"
+          },
+          "named": false,
+          "value": "text"
         },
         {
           "type": "PREC_RIGHT",
@@ -4493,7 +4564,7 @@
                       "name": "_square_bracket_span_text_close"
                     },
                     "named": false,
-                    "value": "]"
+                    "value": "text"
                   },
                   {
                     "type": "STRING",
@@ -4526,8 +4597,13 @@
           }
         },
         {
-          "type": "STRING",
-          "value": "<"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "<"
+          },
+          "named": false,
+          "value": "text"
         },
         {
           "type": "STRING",
@@ -4543,8 +4619,13 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "STRING",
-          "value": "{"
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "{"
+          },
+          "named": false,
+          "value": "text"
         },
         {
           "type": "CHOICE",

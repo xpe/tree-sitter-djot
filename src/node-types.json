@@ -2692,6 +2692,10 @@
     "named": false
   },
   {
+    "type": "\"",
+    "named": false
+  },
+  {
     "type": "$",
     "named": false
   },
@@ -2974,6 +2978,10 @@
   {
     "type": "table_cell_alignment",
     "named": true
+  },
+  {
+    "type": "text",
+    "named": false
   },
   {
     "type": "verbatim_marker_begin",

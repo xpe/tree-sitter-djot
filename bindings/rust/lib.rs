@@ -99,7 +99,7 @@ mod tests {
             let tree = parser.parse(text, None).unwrap();
             let at = text.find('(').unwrap();
             let node = tree.root_node().descendant_for_byte_range(at, at).unwrap();
-            assert_eq!(node.kind(), "(", "{text}");
+            assert_eq!(node.kind(), "text", "{text}");
         }
         // Without a url, the `)` is right after the marker.
         let tree = parser.parse("[a]()", None).unwrap();

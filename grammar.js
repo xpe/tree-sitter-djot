@@ -473,17 +473,24 @@ export default grammar({
     key: ($) => $._attribute_name,
     value: ($) =>
       choice(
-        /"([^"\\\r\n]|\\[^\r\n])*"/,
-        // A quoted value of an inline attribute may go on over several lines. A
-        // backslash escapes a character on the first of them alone.
         seq(
-          /"([^"\\\r\n]|\\[^\r\n])*\\?/,
-          $._newline_inline,
-          repeat(seq(/[^"\r\n]+/, $._newline_inline)),
-          /[^"\r\n]*"/,
+          '"',
+          optional($._value_first_line),
+          // A quoted value of an inline attribute may go on over several lines.
+          optional(
+            seq(
+              $._newline_inline,
+              repeat(seq($._value_line, $._newline_inline)),
+              optional($._value_line),
+            ),
+          ),
+          '"',
         ),
         $._attribute_name,
       ),
+    // A backslash escapes a character on the first line of a value alone.
+    _value_first_line: (_) => /([^"\\\r\n]|\\[^\r\n]?)+/,
+    _value_line: (_) => /[^"\r\n]+/,
     _attribute_name: (_) => /[\w:-]+/,
 
     // Paragraphs are a bit special parsing wise as it's the "fallback"
@@ -1005,27 +1012,34 @@ export default grammar({
         // The label of a reference isn't empty.
         "[^]",
         seq("![", choice($._square_bracket_span_mark_begin, $._in_fallback)),
-        seq("[", choice($._square_bracket_span_mark_begin, $._in_fallback)),
-        seq("(", choice($._parens_span_mark_begin, $._in_fallback)),
+        // A bracket that begins or ends nothing is a character of the text. Its
+        // node has the kind "text", so that an editor can tell it from a bracket
+        // that is a mark, whose kind is its own character.
+        seq(
+          alias("[", "text"),
+          choice($._square_bracket_span_mark_begin, $._in_fallback),
+        ),
+        seq(
+          alias("(", "text"),
+          choice($._parens_span_mark_begin, $._in_fallback),
+        ),
         $._curly_bracket_span_fallback,
-        // Give the closing brackets in text a node, as the opening ones above
-        // have one, so that an editor can match the pair.
-        ")",
-        "]",
-        "}",
-        ">",
+        alias(")", "text"),
+        alias("]", "text"),
+        alias("}", "text"),
+        alias(">", "text"),
         // The `]` of brackets in text, or empty ones, which may be a link's text too. A
         // `[` right after them begins the label of a link or nothing, so a `[^` begins
         // no reference there.
         prec.right(
           seq(
-            choice(alias($._square_bracket_span_text_close, "]"), "[]"),
+            choice(alias($._square_bracket_span_text_close, "text"), "[]"),
             optional(seq("[^", $._text_bracket_check)),
           ),
         ),
 
         // A `<` that begins no autolink.
-        "<",
+        alias("<", "text"),
 
         // Math
         "$$",
@@ -1035,7 +1049,10 @@ export default grammar({
     // A `{` in text. It branches from an inline attribute, which may follow any
     // element or a space.
     _curly_bracket_span_fallback: ($) =>
-      seq("{", choice($._curly_bracket_span_mark_begin, $._in_fallback)),
+      seq(
+        alias("{", "text"),
+        choice($._curly_bracket_span_mark_begin, $._in_fallback),
+      ),
 
     // It's a bit faster with repeat1 here.
     _text: ($) => repeat1(choice($._word, /\S/)),
